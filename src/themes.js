@@ -147,6 +147,9 @@ const GROUPS = [
     range('dotSpace', 'Abstand der Punkte', 0, 20, { step: 0.5, show: isDots }),
   ] },
   { title: 'Zifferblatt', fields: [
+    check('autoSize', 'Größe an Karte anpassen'),
+    range('clockPx', 'Feste Uhrgröße (Pixel)', 80, 800, { show: v => !v.autoSize }),
+    range('size', 'Alle Größen (%)', 50, 300),
     range('margin', 'Außenabstand', -60, 60),
     range('faceRound', 'Abrundung Blatt', 0, 100),
     range('rimWidth', 'Randbreite', 0, 16),
@@ -177,7 +180,7 @@ const BASE = {
   fontWeight: '700', markStyle: 'disc', markSize: 21, markWidth: 4, dotRow: 'bogen', dotGap: 15, dotSize: 4,
   rimWidth: 0, ticks: '0', tickStyle: 'line', tickWidth: 4, tickLength: 10, hubSize: 6,
   'hour.smooth': true, 'minute.smooth': true, 'second.smooth': false,
-  dotCustom: false, margin: 0,
+  dotCustom: false, margin: 0, size: 100, autoSize: true, clockPx: 300,
   'hour.dotStyle': '', 'minute.dotStyle': '', 'second.dotStyle': '',
   'hour.dotShift': 0, 'minute.dotShift': 0, 'second.dotShift': 0,
   onDisc: '#ffffff', markOffset: 0, markRound: 100, dotSpace: 3,
@@ -351,6 +354,19 @@ function resolveValues(state) {
     if (cap && !(name + '.round' in overrides)) v[name + '.round'] = cap === 'butt' ? 0 : 100;
   }
   return v;
+}
+
+// Stärken und Größen, die der gemeinsame Regler „Alle Größen“ verändert. Lagen
+// (Radien, Zeigerlängen, Abstände zum Rand) bleiben, damit alles an seinem Platz ist.
+const SIZE_KEYS = [
+  'fontSize', 'markSize', 'markWidth', 'dotSize', 'dotGap', 'dotSpace', 'hubSize', 'rimWidth',
+  'tickWidth', 'tickLength', 'minorWidth', 'minorLength',
+  ...HAND_NAMES.flatMap(name => ['width', 'trailWidth', 'tip', 'tipRing', 'dotSize'].map(key => name + '.' + key)),
+];
+function scaleSizes(v) {
+  const result = { ...v };
+  for (const key of SIZE_KEYS) result[key] = v[key] * v.size / 100;
+  return result;
 }
 
 // Übernimmt Werte, die vor dem Umbau je Theme gespeichert wurden.

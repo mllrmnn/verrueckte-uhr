@@ -151,6 +151,9 @@ const GROUPS = [
     range('dotSpace', 'Abstand der Punkte', 0, 20, { step: 0.5, show: isDots }),
   ] },
   { title: 'Zifferblatt', fields: [
+    check('autoSize', 'Größe an Karte anpassen'),
+    range('clockPx', 'Feste Uhrgröße (Pixel)', 80, 800, { show: v => !v.autoSize }),
+    range('size', 'Alle Größen (%)', 50, 300),
     range('margin', 'Außenabstand', -60, 60),
     range('faceRound', 'Abrundung Blatt', 0, 100),
     range('rimWidth', 'Randbreite', 0, 16),
@@ -181,7 +184,7 @@ const BASE = {
   fontWeight: '700', markStyle: 'disc', markSize: 21, markWidth: 4, dotRow: 'bogen', dotGap: 15, dotSize: 4,
   rimWidth: 0, ticks: '0', tickStyle: 'line', tickWidth: 4, tickLength: 10, hubSize: 6,
   'hour.smooth': true, 'minute.smooth': true, 'second.smooth': false,
-  dotCustom: false, margin: 0,
+  dotCustom: false, margin: 0, size: 100, autoSize: true, clockPx: 300,
   'hour.dotStyle': '', 'minute.dotStyle': '', 'second.dotStyle': '',
   'hour.dotShift': 0, 'minute.dotShift': 0, 'second.dotShift': 0,
   onDisc: '#ffffff', markOffset: 0, markRound: 100, dotSpace: 3,
@@ -357,6 +360,19 @@ function resolveValues(state) {
   return v;
 }
 
+// Stärken und Größen, die der gemeinsame Regler „Alle Größen“ verändert. Lagen
+// (Radien, Zeigerlängen, Abstände zum Rand) bleiben, damit alles an seinem Platz ist.
+const SIZE_KEYS = [
+  'fontSize', 'markSize', 'markWidth', 'dotSize', 'dotGap', 'dotSpace', 'hubSize', 'rimWidth',
+  'tickWidth', 'tickLength', 'minorWidth', 'minorLength',
+  ...HAND_NAMES.flatMap(name => ['width', 'trailWidth', 'tip', 'tipRing', 'dotSize'].map(key => name + '.' + key)),
+];
+function scaleSizes(v) {
+  const result = { ...v };
+  for (const key of SIZE_KEYS) result[key] = v[key] * v.size / 100;
+  return result;
+}
+
 // Übernimmt Werte, die vor dem Umbau je Theme gespeichert wurden.
 function migrate(id, old) {
   if (!old) return {};
@@ -441,7 +457,7 @@ function band(path, start, sweep, radius, width, round) {
 // Uhr, Legende und Digitalzeit sind ein einziges Bild. Es füllt die verfügbare Fläche
 // und skaliert darin im Ganzen.
 const CLOCK_CSS = `
-  .uhr { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
+  .uhr { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 0; }
   .uhr svg { display: block; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; }
   .uhr svg.editing { touch-action: none; }
   .uhr svg.editing #numbers > g { cursor: grab; }
@@ -757,6 +773,9 @@ function createClock(container) {
     $('clock').style.overflow = v.margin < 0 ? 'visible' : '';
     const extra = drawExtras(half);
     $('clock').setAttribute('viewBox', `${CENTER - half} ${CENTER - half} ${2 * half} ${2 * half + extra}`);
+    // Feste Größe statt Anpassen an die Fläche: die Breite zählt, die Höhe folgt dem Bild.
+    Object.assign($('clock').style, v.autoSize ? { flex: '', width: '', height: '' }
+      : { flex: 'none', width: v.clockPx + 'px', height: v.clockPx * (2 * half + extra) / (2 * half) + 'px' });
   }
 
   // Legende und Digitalzeit unter der Uhr; gibt die dafür nötige Höhe zurück.
@@ -766,12 +785,13 @@ function createClock(container) {
     g.replaceChildren();
     digital = null;
     const scale = half / CENTER;
+    const zoom = v.size / 100;
     // Ragt die Uhr bei negativem Außenabstand hinaus, rückt der Text darunter.
     const top = CENTER + Math.max(half, half - v.margin);
     let y = top;
     const line = (size, gap) => {
-      y += (size + gap) * scale;
-      return el('text', { x: CENTER, y, 'text-anchor': 'middle', 'font-size': size * scale }, g);
+      y += (size * zoom + gap) * scale;
+      return el('text', { x: CENTER, y, 'text-anchor': 'middle', 'font-size': size * zoom * scale }, g);
     };
     if (state.legend) {
       const text = line(18, 10);
@@ -852,7 +872,7 @@ function createClock(container) {
 
   api.update = next => {
     state = next;
-    v = resolveValues(state);
+    v = scaleSizes(resolveValues(state));
     for (const key of COLOR_KEYS) v[key] = cssColor(v[key]);
     slots = state.slots;
     for (const key of ['bg', 'face', 'ink', 'muted', 'num']) root.style.setProperty('--' + key, v[key]);
@@ -952,7 +972,8 @@ const LAYOUT = [
   ] },
   { id: 'face', title: 'Zifferblatt', sub: 'Blatt, Striche und Farben', tabs: [
     { title: 'Blatt', sections: [
-      ['Form und Rand', ['margin', 'faceRound', 'rimWidth', 'rimColor']],
+      ['Größe', ['autoSize', 'clockPx', 'size', 'margin']],
+      ['Form und Rand', ['faceRound', 'rimWidth', 'rimColor']],
       ['Mittelpunkt', ['hubSize', 'hubRound', 'hubColor']],
     ] },
     { title: 'Striche', sections: [
@@ -993,6 +1014,8 @@ const HINTS = {
   doneOpacity: 'Deckkraft des schon zurückgelegten Teils der Spur.',
   aheadOpacity: 'Deckkraft des noch kommenden Teils der Spur.',
   ink: 'Farbe für Legende und Digitalzeit.',
+  autoSize: 'Ausgeschaltet gilt die feste Uhrgröße, unabhängig von der Größe der Karte.',
+  size: 'Ändert Schrift, Punkte, Markierungen, Zeiger-, Spur- und Strichstärken gemeinsam. Lagen und Längen bleiben gleich.',
   margin: 'Freier Platz rund um die Uhr samt allem, was über das Zifferblatt hinausragt. Negativ vergrößert die Uhr in den Rand hinein.',
   faceRound: '100 ist rund, 0 quadratisch.',
   color: 'Farbname wie red, blue oder primary, Hex wie #ff8800 oder rgb(255, 136, 0). Leeren setzt den Standard.',

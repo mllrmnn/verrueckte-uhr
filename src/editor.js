@@ -42,7 +42,8 @@ const LAYOUT = [
   ] },
   { id: 'face', title: 'Zifferblatt', sub: 'Blatt, Striche und Farben', tabs: [
     { title: 'Blatt', sections: [
-      ['Form und Rand', ['margin', 'faceRound', 'rimWidth', 'rimColor']],
+      ['Größe', ['autoSize', 'clockPx', 'size', 'margin']],
+      ['Form und Rand', ['faceRound', 'rimWidth', 'rimColor']],
       ['Mittelpunkt', ['hubSize', 'hubRound', 'hubColor']],
     ] },
     { title: 'Striche', sections: [
@@ -83,6 +84,8 @@ const HINTS = {
   doneOpacity: 'Deckkraft des schon zurückgelegten Teils der Spur.',
   aheadOpacity: 'Deckkraft des noch kommenden Teils der Spur.',
   ink: 'Farbe für Legende und Digitalzeit.',
+  autoSize: 'Ausgeschaltet gilt die feste Uhrgröße, unabhängig von der Größe der Karte.',
+  size: 'Ändert Schrift, Punkte, Markierungen, Zeiger-, Spur- und Strichstärken gemeinsam. Lagen und Längen bleiben gleich.',
   margin: 'Freier Platz rund um die Uhr samt allem, was über das Zifferblatt hinausragt. Negativ vergrößert die Uhr in den Rand hinein.',
   faceRound: '100 ist rund, 0 quadratisch.',
   color: 'Farbname wie red, blue oder primary, Hex wie #ff8800 oder rgb(255, 136, 0). Leeren setzt den Standard.',

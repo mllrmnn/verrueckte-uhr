@@ -44,7 +44,7 @@ function band(path, start, sweep, radius, width, round) {
 // Uhr, Legende und Digitalzeit sind ein einziges Bild. Es füllt die verfügbare Fläche
 // und skaliert darin im Ganzen.
 const CLOCK_CSS = `
-  .uhr { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
+  .uhr { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 0; }
   .uhr svg { display: block; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; }
   .uhr svg.editing { touch-action: none; }
   .uhr svg.editing #numbers > g { cursor: grab; }
@@ -360,6 +360,9 @@ function createClock(container) {
     $('clock').style.overflow = v.margin < 0 ? 'visible' : '';
     const extra = drawExtras(half);
     $('clock').setAttribute('viewBox', `${CENTER - half} ${CENTER - half} ${2 * half} ${2 * half + extra}`);
+    // Feste Größe statt Anpassen an die Fläche: die Breite zählt, die Höhe folgt dem Bild.
+    Object.assign($('clock').style, v.autoSize ? { flex: '', width: '', height: '' }
+      : { flex: 'none', width: v.clockPx + 'px', height: v.clockPx * (2 * half + extra) / (2 * half) + 'px' });
   }
 
   // Legende und Digitalzeit unter der Uhr; gibt die dafür nötige Höhe zurück.
@@ -369,12 +372,13 @@ function createClock(container) {
     g.replaceChildren();
     digital = null;
     const scale = half / CENTER;
+    const zoom = v.size / 100;
     // Ragt die Uhr bei negativem Außenabstand hinaus, rückt der Text darunter.
     const top = CENTER + Math.max(half, half - v.margin);
     let y = top;
     const line = (size, gap) => {
-      y += (size + gap) * scale;
-      return el('text', { x: CENTER, y, 'text-anchor': 'middle', 'font-size': size * scale }, g);
+      y += (size * zoom + gap) * scale;
+      return el('text', { x: CENTER, y, 'text-anchor': 'middle', 'font-size': size * zoom * scale }, g);
     };
     if (state.legend) {
       const text = line(18, 10);
@@ -455,7 +459,7 @@ function createClock(container) {
 
   api.update = next => {
     state = next;
-    v = resolveValues(state);
+    v = scaleSizes(resolveValues(state));
     for (const key of COLOR_KEYS) v[key] = cssColor(v[key]);
     slots = state.slots;
     for (const key of ['bg', 'face', 'ink', 'muted', 'num']) root.style.setProperty('--' + key, v[key]);
