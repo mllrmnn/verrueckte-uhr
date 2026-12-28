@@ -682,12 +682,12 @@ function createClock(container) {
         const group = layout.filter(dot => dot.style === style);
         const width = group.reduce((sum, dot) => sum + 2 * dot.r, v.dotSpace * (group.length - 1));
         let left = -width / 2;
-        for (const { name, r, d } of group) {
+        for (const { name, r, d, shift: moved } of group) {
           const fill = v[name + '.markColor'];
           const shift = left + r;
           left += 2 * r + v.dotSpace;
           if (style === 'unten') {
-            const cy = Math.min(y + d, CENTER + dotEdge() - r);
+            const cy = Math.min(Math.min(y + d - moved, CENTER + dotEdge() - r) + moved, 2 * CENTER - r);
             square(marks, x + shift, cy, r, v.markRound, { fill });
             continue;
           }
@@ -718,10 +718,14 @@ function createClock(container) {
       const overflow = !pile || inward ? 0
         : Math.max(0, v.dotGap + 2 * v.dotSize + (order.length - 1) * step - room);
       // Der Abstand zählt nebeneinander bis zum Punktrand, gestapelt bis zum festen Platz.
-      let d = (pile ? v.dotSize + order.indexOf(name) * step - overflow : r) + v.dotGap
-        + (v.dotCustom ? v[name + '.dotShift'] : 0);
-      if (!inward && style !== 'unten') d = Math.min(d, room - r);
-      return { name, style, r, d };
+      let d = (pile ? v.dotSize + order.indexOf(name) * step - overflow : r) + v.dotGap;
+      const circle = style !== 'unten';
+      if (!inward && circle) d = Math.min(d, room - r);
+      // Von Hand verschobene Punkte dürfen über die Striche hinaus bis zum Blattrand.
+      const shift = v.dotCustom ? v[name + '.dotShift'] : 0;
+      d += shift;
+      if (!inward && circle) d = Math.min(d, CENTER - v.numberRadius - r);
+      return { name, style, r, d, shift };
     });
   }
 
