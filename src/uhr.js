@@ -296,7 +296,7 @@ function createClock(container) {
           const shift = left + r;
           left += 2 * r + v.dotSpace;
           if (style === 'unten') {
-            const cy = Math.min(Math.min(y + d - moved, CENTER + dotEdge() - r) + moved, 2 * CENTER - r);
+            const cy = Math.min(y + d - moved, CENTER + dotEdge() - r) + moved;
             square(marks, x + shift, cy, r, v.markRound, { fill });
             continue;
           }
@@ -330,12 +330,25 @@ function createClock(container) {
       let d = (pile ? v.dotSize + order.indexOf(name) * step - overflow : r) + v.dotGap;
       const circle = style !== 'unten';
       if (!inward && circle) d = Math.min(d, room - r);
-      // Von Hand verschobene Punkte dürfen über die Striche hinaus bis zum Blattrand.
+      // Von Hand verschobene Punkte dürfen überall hin, auch neben das Zifferblatt.
       const shift = v.dotCustom ? v[name + '.dotShift'] : 0;
       d += shift;
-      if (!inward && circle) d = Math.min(d, CENTER - v.numberRadius - r);
       return { name, style, r, d, shift };
     });
+  }
+
+  // Ragt ein Punkt über das Zifferblatt hinaus, wird der Ausschnitt größer
+  // und die Uhr dadurch gleichmäßig kleiner.
+  function fitView() {
+    let half = CENTER;
+    if (customDots(v)) {
+      for (const { style, r, d } of dotLayout(HAND_NAMES)) {
+        const reach = style === 'innen' ? Math.abs(v.numberRadius - d)
+          : style === 'aussen' ? Math.abs(v.numberRadius + d) : v.numberRadius + Math.abs(d);
+        half = Math.max(half, reach + r + 4);
+      }
+    }
+    $('clock').setAttribute('viewBox', `${CENTER - half} ${CENTER - half} ${2 * half} ${2 * half}`);
   }
 
   // Die Spur liegt auf ihrem eigenen Kreis oder auf dem der Markierung.
@@ -420,6 +433,7 @@ function createClock(container) {
     }
     if (v.hubSize > 0) square($('hub'), CENTER, CENTER, v.hubSize, v.hubRound, { fill: v.hubColor });
     drawNumbers();
+    fitView();
     root.querySelector('.legend').hidden = !state.legend;
     digital.hidden = !state.digital;
     if (running) api.start();

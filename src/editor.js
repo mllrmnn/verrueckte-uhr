@@ -74,7 +74,7 @@ const HINTS = {
   markColor: 'Farbe, mit der die aktuellen Zahlen dieses Zeigers markiert werden.',
   radiusOnDot: 'Legt die Spur auf den Kreis, auf dem der Punkt, die Scheibe oder der Ring dieses Zeigers liegt. Bei „hintereinander radial“ zählt der Platz eines einzelnen Punkts; mit „fester Ring je Zeiger“ passt es immer.',
   dotCustom: 'Jeder Zeiger bekommt unter Zeiger eigene Punktlage, Punktgröße und Verschiebung.',
-  dotShift: 'Verschiebt nur den Punkt dieses Zeigers: positiv weiter weg von der Zahl, negativ näher heran.',
+  dotShift: 'Verschiebt nur den Punkt dieses Zeigers: positiv weiter weg von der Zahl, negativ näher heran. Liegt er außerhalb, wird die Uhr kleiner dargestellt.',
   numberRadius: 'Durchmesser des Kreises, auf dem die Zahlen sitzen.',
   markStyle: 'Wie die Zahlen gekennzeichnet werden, zwischen denen ein Zeiger steht.',
   dotRow: 'Wie die Punkte angeordnet sind, wenn mehrere Zeiger dieselbe Zahl markieren.',

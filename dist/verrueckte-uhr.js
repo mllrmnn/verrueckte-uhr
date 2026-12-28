@@ -62,7 +62,7 @@ function handGroup(name, title) {
       ['', 'wie allgemein'], ['innen', 'radial innen'], ['aussen', 'radial außen'], ['unten', 'unter der Zahl'],
     ], { show: customDots }),
     range(k('dotSize'), 'Punktgröße', 1, 10, { step: 0.5, inherit: 'dotSize', show: customDots }),
-    range(k('dotShift'), 'Punkt verschieben', -40, 60, { show: customDots }),
+    range(k('dotShift'), 'Punkt verschieben', -100, 100, { show: customDots }),
     colorField(k('glowColor'), 'Farbe Leuchten', { inherit: k('color'), show: v => v[k('glow')] > 0 }),
     check(k('smooth'), 'Gleiten'),
     select(k('shape'), 'Zeigerform', [['line', 'Strich'], ['dot', 'Punkt'], ['none', 'keiner']]),
@@ -687,7 +687,7 @@ function createClock(container) {
           const shift = left + r;
           left += 2 * r + v.dotSpace;
           if (style === 'unten') {
-            const cy = Math.min(Math.min(y + d - moved, CENTER + dotEdge() - r) + moved, 2 * CENTER - r);
+            const cy = Math.min(y + d - moved, CENTER + dotEdge() - r) + moved;
             square(marks, x + shift, cy, r, v.markRound, { fill });
             continue;
           }
@@ -721,12 +721,25 @@ function createClock(container) {
       let d = (pile ? v.dotSize + order.indexOf(name) * step - overflow : r) + v.dotGap;
       const circle = style !== 'unten';
       if (!inward && circle) d = Math.min(d, room - r);
-      // Von Hand verschobene Punkte dürfen über die Striche hinaus bis zum Blattrand.
+      // Von Hand verschobene Punkte dürfen überall hin, auch neben das Zifferblatt.
       const shift = v.dotCustom ? v[name + '.dotShift'] : 0;
       d += shift;
-      if (!inward && circle) d = Math.min(d, CENTER - v.numberRadius - r);
       return { name, style, r, d, shift };
     });
+  }
+
+  // Ragt ein Punkt über das Zifferblatt hinaus, wird der Ausschnitt größer
+  // und die Uhr dadurch gleichmäßig kleiner.
+  function fitView() {
+    let half = CENTER;
+    if (customDots(v)) {
+      for (const { style, r, d } of dotLayout(HAND_NAMES)) {
+        const reach = style === 'innen' ? Math.abs(v.numberRadius - d)
+          : style === 'aussen' ? Math.abs(v.numberRadius + d) : v.numberRadius + Math.abs(d);
+        half = Math.max(half, reach + r + 4);
+      }
+    }
+    $('clock').setAttribute('viewBox', `${CENTER - half} ${CENTER - half} ${2 * half} ${2 * half}`);
   }
 
   // Die Spur liegt auf ihrem eigenen Kreis oder auf dem der Markierung.
@@ -811,6 +824,7 @@ function createClock(container) {
     }
     if (v.hubSize > 0) square($('hub'), CENTER, CENTER, v.hubSize, v.hubRound, { fill: v.hubColor });
     drawNumbers();
+    fitView();
     root.querySelector('.legend').hidden = !state.legend;
     digital.hidden = !state.digital;
     if (running) api.start();
@@ -930,7 +944,7 @@ const HINTS = {
   markColor: 'Farbe, mit der die aktuellen Zahlen dieses Zeigers markiert werden.',
   radiusOnDot: 'Legt die Spur auf den Kreis, auf dem der Punkt, die Scheibe oder der Ring dieses Zeigers liegt. Bei „hintereinander radial“ zählt der Platz eines einzelnen Punkts; mit „fester Ring je Zeiger“ passt es immer.',
   dotCustom: 'Jeder Zeiger bekommt unter Zeiger eigene Punktlage, Punktgröße und Verschiebung.',
-  dotShift: 'Verschiebt nur den Punkt dieses Zeigers: positiv weiter weg von der Zahl, negativ näher heran.',
+  dotShift: 'Verschiebt nur den Punkt dieses Zeigers: positiv weiter weg von der Zahl, negativ näher heran. Liegt er außerhalb, wird die Uhr kleiner dargestellt.',
   numberRadius: 'Durchmesser des Kreises, auf dem die Zahlen sitzen.',
   markStyle: 'Wie die Zahlen gekennzeichnet werden, zwischen denen ein Zeiger steht.',
   dotRow: 'Wie die Punkte angeordnet sind, wenn mehrere Zeiger dieselbe Zahl markieren.',

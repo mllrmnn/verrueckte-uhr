@@ -58,7 +58,7 @@ function handGroup(name, title) {
       ['', 'wie allgemein'], ['innen', 'radial innen'], ['aussen', 'radial außen'], ['unten', 'unter der Zahl'],
     ], { show: customDots }),
     range(k('dotSize'), 'Punktgröße', 1, 10, { step: 0.5, inherit: 'dotSize', show: customDots }),
-    range(k('dotShift'), 'Punkt verschieben', -40, 60, { show: customDots }),
+    range(k('dotShift'), 'Punkt verschieben', -100, 100, { show: customDots }),
     colorField(k('glowColor'), 'Farbe Leuchten', { inherit: k('color'), show: v => v[k('glow')] > 0 }),
     check(k('smooth'), 'Gleiten'),
     select(k('shape'), 'Zeigerform', [['line', 'Strich'], ['dot', 'Punkt'], ['none', 'keiner']]),
