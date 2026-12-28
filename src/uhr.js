@@ -162,7 +162,7 @@ function createClock(container) {
   // Weg zwischen zwei Zahlen als Linie oder Punktespur.
   function drawTrail(name, g) {
     const get = key => v[name + '.' + key];
-    const radius = get('radius'), width = get('trailWidth'), glow = get('glow') / 100;
+    const radius = trailRadius(name), width = get('trailWidth'), glow = get('glow') / 100;
     const done = v.doneOpacity / 100, ahead = v.aheadOpacity / 100;
 
     const round = get('trailRound');
@@ -285,32 +285,58 @@ function createClock(container) {
     },
     // Punkte unter der Zahl oder auf einem eigenen Punktkreis innerhalb/außerhalb des Zahlenkreises.
     dots({ x, y, angle, marks }, colors, n, names) {
-      const r = v.dotSize, step = 2 * r + v.dotSpace;
-      const edge = v.ticks === '0' ? 188 : 178;
-      colors.forEach((fill, i) => {
-        const shift = (i - (colors.length - 1) / 2) * step;
+      const layout = dotLayout(names);
+      // Nebeneinander: jeder Punkt braucht so viel Breite, wie er groß ist.
+      const width = layout.reduce((sum, dot) => sum + 2 * dot.r, v.dotSpace * (layout.length - 1));
+      let left = -width / 2;
+      layout.forEach(({ name, r, d }) => {
+        const fill = v[name + '.markColor'];
+        const shift = left + r;
+        left += 2 * r + v.dotSpace;
         if (v.markStyle === 'unten') {
-          const cy = Math.min(y + r + v.dotGap, CENTER + edge - r);
+          const cy = Math.min(y + r + v[name + '.dotGap'], CENTER + dotEdge() - r);
           square(marks, x + shift, cy, r, v.markRound, { fill });
           return;
         }
-        // Der Abstand zählt bis zum Punktrand; am Zifferblattrand weicht der Punktkreis nach innen aus.
-        const offset = r + v.dotGap;
-        const inward = v.markStyle === 'innen';
-        const fixed = v.dotRow === 'ringe';
-        const stacked = fixed || v.dotRow === 'radial';
-        // Feste Ringe: Stunde innen, Minute in der Mitte, Sekunde außen, auch wenn Nachbarn fehlen.
-        const slot = fixed ? HAND_NAMES.indexOf(names[i]) : i;
-        const depth = stacked ? ((fixed ? HAND_NAMES.length : colors.length) - 1) * step : 0;
-        const first = inward
-          ? v.numberRadius - offset : Math.min(v.numberRadius + offset, edge - r - depth);
-        const radius = !stacked ? first
-          : fixed ? (inward ? first - depth : first) + slot * step
-          : first + (inward ? -1 : 1) * slot * step;
-        disc(marks, angle + (stacked ? 0 : shift / radius * 180 / Math.PI), radius, r, v.markRound, fill);
+        const radius = v.numberRadius + (v.markStyle === 'innen' ? -d : d);
+        disc(marks, angle + (stacked() ? 0 : shift / radius * 180 / Math.PI), radius, r, v.markRound, fill);
       });
     },
   };
+
+  const dotEdge = () => v.ticks === '0' ? 188 : 178;
+  const stacked = () => v.markStyle !== 'unten' && (v.dotRow === 'radial' || v.dotRow === 'ringe');
+
+  // Größe und Abstand zum Zahlenkreis (`d`) der Punkte aller Zeiger in `names`.
+  function dotLayout(names) {
+    const inward = v.markStyle === 'innen';
+    // Feste Ringe: Stunde innen, Minute in der Mitte, Sekunde außen, auch wenn Nachbarn fehlen.
+    const fixed = stacked() && v.dotRow === 'ringe';
+    const order = fixed ? (inward ? [...HAND_NAMES].reverse() : HAND_NAMES) : names;
+    let previous;
+    // Der Abstand zählt bis zum Punktrand. Gestapelt weicht ein Punkt dem vorigen aus.
+    const layout = order.map(name => {
+      const r = v[name + '.dotSize'];
+      let d = r + v[name + '.dotGap'];
+      if (stacked() && previous) d = Math.max(d, previous.d + previous.r + v.dotSpace + r);
+      return previous = { name, r, d };
+    });
+    // Am Zifferblattrand weicht der Punktkreis nach innen aus.
+    if (!inward && v.markStyle !== 'unten') {
+      const room = dotEdge() - v.numberRadius;
+      const overflow = Math.max(0, ...layout.map(dot => dot.d + dot.r - room));
+      for (const dot of layout) dot.d = stacked() ? dot.d - overflow : Math.min(dot.d, room - dot.r);
+    }
+    return layout.filter(dot => names.includes(dot.name));
+  }
+
+  // Die Spur liegt auf ihrem eigenen Kreis oder auf dem der Markierung.
+  function trailRadius(name) {
+    if (!v[name + '.radiusOnDot'] || v.markStyle === 'unten') return v[name + '.radius'];
+    if (v.markStyle === 'disc' || v.markStyle === 'ring') return v.numberRadius + v.markOffset;
+    const [{ d }] = dotLayout([name]);
+    return v.numberRadius + (v.markStyle === 'innen' ? -d : d);
+  }
 
   function paintMark(node, names, n) {
     const colors = names.map(name => v[name + '.markColor']);

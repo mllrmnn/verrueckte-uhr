@@ -50,6 +50,8 @@ function handGroup(name, title) {
     colorField(k('trailColor'), 'Farbe Spur vergangen', { inherit: k('color'), show: hasTrail }),
     colorField(k('aheadColor'), 'Farbe Spur kommend', { inherit: k('color'), show: hasTrail }),
     colorField(k('markColor'), 'Farbe Markierung', { inherit: k('color') }),
+    range(k('dotSize'), 'Punktgröße', 1, 10, { step: 0.5, inherit: 'dotSize', show: isDots }),
+    range(k('dotGap'), 'Punktabstand zur Zahl', 0, 60, { inherit: 'dotGap', show: isDots }),
     colorField(k('glowColor'), 'Farbe Leuchten', { inherit: k('color'), show: v => v[k('glow')] > 0 }),
     check(k('smooth'), 'Gleiten'),
     select(k('shape'), 'Zeigerform', [['line', 'Strich'], ['dot', 'Punkt'], ['none', 'keiner']]),
@@ -63,7 +65,9 @@ function handGroup(name, title) {
     range(k('tipRing'), 'Scheibe: als Ring', 0, 10, { step: 0.5, show: hasTip }),
     colorField(k('tipColor'), 'Scheibe: Farbe', { inherit: k('color'), show: hasTip }),
     select(k('trail'), 'Spur', [['arc', 'Linie'], ['dots', 'Punkte'], ['none', 'keine']]),
-    range(k('radius'), 'Spur-Durchmesser', 40, 150, { show: hasTrail, times: 2 }),
+    check(k('radiusOnDot'), 'Spur auf Punktkreis', { show: v => hasTrail(v) && v.markStyle !== 'unten' }),
+    range(k('radius'), 'Spur-Durchmesser', 40, 150,
+      { show: v => hasTrail(v) && (!v[k('radiusOnDot')] || v.markStyle === 'unten'), times: 2 }),
     range(k('trailWidth'), 'Spur-Stärke', 0.5, 16, { step: 0.5, show: hasTrail }),
     range(k('spacing'), 'Punktabstand (Grad)', 4, 30, { show: v => v[k('trail')] === 'dots' }),
     range(k('trailRound'), 'Spur-Abrundung', 0, 100, { show: hasTrail }),
@@ -150,7 +154,7 @@ const COLOR_KEYS = new Set(FIELDS.filter(f => f.type === 'color').map(f => f.key
 function hand(name, values) {
   const full = { shape: 'line', length: 100, width: 4, tail: 0, round: 100, tip: 0,
     tipOffset: 12, tipRound: 100, tipRing: 0, trailRound: 100,
-    trail: 'arc', radius: 100, trailWidth: 6, spacing: 8, trimStart: 0, trimEnd: 0, glow: 0, ...values };
+    trail: 'arc', radius: 100, radiusOnDot: false, trailWidth: 6, spacing: 8, trimStart: 0, trimEnd: 0, glow: 0, ...values };
   return Object.fromEntries(Object.entries(full).map(([key, value]) => [name + '.' + key, value]));
 }
 
@@ -317,7 +321,7 @@ function resolveValues(state) {
     if (stored in overrides && (!COLOR_KEYS.has(key) || isColor(overrides[stored]))) v[key] = overrides[stored];
   }
   for (const { key, inherit } of FIELDS) {
-    if (inherit && !v[key]) v[key] = v[inherit];
+    if (inherit && (v[key] === undefined || v[key] === '')) v[key] = v[inherit];
   }
   // Früher gab es nur „Sekunde gleitet“.
   if ((overrides.smooth ?? v.smooth) === true && !('second.smooth' in overrides)) v['second.smooth'] = true;

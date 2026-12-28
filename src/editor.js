@@ -17,8 +17,8 @@ const ICONS = {
 const handTab = (name, title) => ({ title, sections: [
   ['Zeiger', ['shape', 'smooth', 'length', 'width', 'tail', 'round', 'color']],
   ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
-  ['Spur', ['trail', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
-  ['Markierung und Leuchten', ['markColor', 'glow', 'glowColor']],
+  ['Spur', ['trail', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
+  ['Markierung und Leuchten', ['markColor', 'dotSize', 'dotGap', 'glow', 'glowColor']],
 ].map(([label, keys]) => [label, keys.map(key => name + '.' + key)]) });
 
 const tickKeys = prefix => ['Style', 'Width', 'Length', 'Round', 'Inset', 'Color'].map(key => prefix + key);
@@ -72,6 +72,9 @@ const HINTS = {
   trimStart: 'Lässt die Spur später beginnen.',
   trimEnd: 'Lässt die Spur früher enden.',
   markColor: 'Farbe, mit der die aktuellen Zahlen dieses Zeigers markiert werden.',
+  radiusOnDot: 'Legt die Spur auf den Kreis, auf dem der Punkt, die Scheibe oder der Ring dieses Zeigers liegt. Bei „hintereinander radial“ zählt der Platz eines einzelnen Punkts; mit „fester Ring je Zeiger“ passt es immer.',
+  dotSize: 'Ohne eigenen Wert beim Zeiger gilt der unter Zahlen → Markierung.',
+  dotGap: 'Ohne eigenen Wert beim Zeiger gilt der unter Zahlen → Markierung. Gestapelte Punkte überlappen nie.',
   numberRadius: 'Durchmesser des Kreises, auf dem die Zahlen sitzen.',
   markStyle: 'Wie die Zahlen gekennzeichnet werden, zwischen denen ein Zeiger steht.',
   dotRow: 'Wie die Punkte angeordnet sind, wenn mehrere Zeiger dieselbe Zahl markieren.',
