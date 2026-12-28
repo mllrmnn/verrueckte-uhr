@@ -55,7 +55,7 @@ function handGroup(name, title) {
     colorField(k('aheadColor'), 'Farbe Spur kommend', { inherit: k('color'), show: hasTrail }),
     colorField(k('markColor'), 'Farbe Markierung', { inherit: k('color') }),
     range(k('dotSize'), 'Punktgröße', 1, 10, { step: 0.5, inherit: 'dotSize', show: isDots }),
-    range(k('dotGap'), 'Punktabstand zur Zahl', 0, 60, { inherit: 'dotGap', show: isDots }),
+    range(k('dotShift'), 'Punkt verschieben', -40, 60, { show: isDots }),
     colorField(k('glowColor'), 'Farbe Leuchten', { inherit: k('color'), show: v => v[k('glow')] > 0 }),
     check(k('smooth'), 'Gleiten'),
     select(k('shape'), 'Zeigerform', [['line', 'Strich'], ['dot', 'Punkt'], ['none', 'keiner']]),
@@ -167,6 +167,7 @@ const BASE = {
   fontWeight: '700', markStyle: 'disc', markSize: 21, markWidth: 4, dotRow: 'bogen', dotGap: 15, dotSize: 4,
   rimWidth: 0, ticks: '0', tickStyle: 'line', tickWidth: 4, tickLength: 10, hubSize: 6,
   'hour.smooth': true, 'minute.smooth': true, 'second.smooth': false,
+  'hour.dotShift': 0, 'minute.dotShift': 0, 'second.dotShift': 0,
   onDisc: '#ffffff', markOffset: 0, markRound: 100, dotSpace: 3,
   faceRound: 100, tickRound: 0, tickInset: 0,
   minorStyle: 'line', minorWidth: 2, minorLength: 10, minorRound: 0, minorInset: 0, hubRound: 100,
@@ -674,7 +675,7 @@ function createClock(container) {
         const shift = left + r;
         left += 2 * r + v.dotSpace;
         if (v.markStyle === 'unten') {
-          const cy = Math.min(y + r + v[name + '.dotGap'], CENTER + dotEdge() - r);
+          const cy = Math.min(y + d, CENTER + dotEdge() - r);
           square(marks, x + shift, cy, r, v.markRound, { fill });
           return;
         }
@@ -688,26 +689,25 @@ function createClock(container) {
   const stacked = () => v.markStyle !== 'unten' && (v.dotRow === 'radial' || v.dotRow === 'ringe');
 
   // Größe und Abstand zum Zahlenkreis (`d`) der Punkte aller Zeiger in `names`.
+  // Die Plätze ergeben sich allein aus den allgemeinen Werten; eigene Größe und
+  // „Punkt verschieben“ eines Zeigers wirken deshalb nie auf die anderen.
   function dotLayout(names) {
     const inward = v.markStyle === 'innen';
     // Feste Ringe: Stunde innen, Minute in der Mitte, Sekunde außen, auch wenn Nachbarn fehlen.
     const fixed = stacked() && v.dotRow === 'ringe';
     const order = fixed ? (inward ? [...HAND_NAMES].reverse() : HAND_NAMES) : names;
-    let previous;
-    // Der Abstand zählt bis zum Punktrand. Gestapelt weicht ein Punkt dem vorigen aus.
-    const layout = order.map(name => {
+    const step = 2 * v.dotSize + v.dotSpace;
+    const room = dotEdge() - v.numberRadius;
+    // Am Zifferblattrand weicht der ganze Stapel nach innen aus.
+    const overflow = !stacked() || inward ? 0
+      : Math.max(0, v.dotGap + 2 * v.dotSize + (order.length - 1) * step - room);
+    return names.map(name => {
       const r = v[name + '.dotSize'];
-      let d = r + v[name + '.dotGap'];
-      if (stacked() && previous) d = Math.max(d, previous.d + previous.r + v.dotSpace + r);
-      return previous = { name, r, d };
+      // Der Abstand zählt nebeneinander bis zum Punktrand, gestapelt bis zum festen Platz.
+      let d = (stacked() ? v.dotSize + order.indexOf(name) * step - overflow : r) + v.dotGap + v[name + '.dotShift'];
+      if (!inward && v.markStyle !== 'unten') d = Math.min(d, room - r);
+      return { name, r, d };
     });
-    // Am Zifferblattrand weicht der Punktkreis nach innen aus.
-    if (!inward && v.markStyle !== 'unten') {
-      const room = dotEdge() - v.numberRadius;
-      const overflow = Math.max(0, ...layout.map(dot => dot.d + dot.r - room));
-      for (const dot of layout) dot.d = stacked() ? dot.d - overflow : Math.min(dot.d, room - dot.r);
-    }
-    return layout.filter(dot => names.includes(dot.name));
   }
 
   // Die Spur liegt auf ihrem eigenen Kreis oder auf dem der Markierung.
@@ -854,7 +854,7 @@ const handTab = (name, title) => ({ title, sections: [
   ['Zeiger', ['shape', 'smooth', 'length', 'width', 'tail', 'round', 'color']],
   ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
   ['Spur', ['trail', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
-  ['Markierung und Leuchten', ['markColor', 'dotSize', 'dotGap', 'glow', 'glowColor']],
+  ['Markierung und Leuchten', ['markColor', 'dotSize', 'dotShift', 'glow', 'glowColor']],
 ].map(([label, keys]) => [label, keys.map(key => name + '.' + key)]) });
 
 const tickKeys = prefix => ['Style', 'Width', 'Length', 'Round', 'Inset', 'Color'].map(key => prefix + key);
@@ -910,7 +910,7 @@ const HINTS = {
   markColor: 'Farbe, mit der die aktuellen Zahlen dieses Zeigers markiert werden.',
   radiusOnDot: 'Legt die Spur auf den Kreis, auf dem der Punkt, die Scheibe oder der Ring dieses Zeigers liegt. Bei „hintereinander radial“ zählt der Platz eines einzelnen Punkts; mit „fester Ring je Zeiger“ passt es immer.',
   dotSize: 'Ohne eigenen Wert beim Zeiger gilt der unter Zahlen → Markierung.',
-  dotGap: 'Ohne eigenen Wert beim Zeiger gilt der unter Zahlen → Markierung. Gestapelte Punkte überlappen nie.',
+  dotShift: 'Verschiebt nur den Punkt dieses Zeigers: positiv weiter weg von der Zahl, negativ näher heran.',
   numberRadius: 'Durchmesser des Kreises, auf dem die Zahlen sitzen.',
   markStyle: 'Wie die Zahlen gekennzeichnet werden, zwischen denen ein Zeiger steht.',
   dotRow: 'Wie die Punkte angeordnet sind, wenn mehrere Zeiger dieselbe Zahl markieren.',

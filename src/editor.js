@@ -18,7 +18,7 @@ const handTab = (name, title) => ({ title, sections: [
   ['Zeiger', ['shape', 'smooth', 'length', 'width', 'tail', 'round', 'color']],
   ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
   ['Spur', ['trail', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
-  ['Markierung und Leuchten', ['markColor', 'dotSize', 'dotGap', 'glow', 'glowColor']],
+  ['Markierung und Leuchten', ['markColor', 'dotSize', 'dotShift', 'glow', 'glowColor']],
 ].map(([label, keys]) => [label, keys.map(key => name + '.' + key)]) });
 
 const tickKeys = prefix => ['Style', 'Width', 'Length', 'Round', 'Inset', 'Color'].map(key => prefix + key);
@@ -74,7 +74,7 @@ const HINTS = {
   markColor: 'Farbe, mit der die aktuellen Zahlen dieses Zeigers markiert werden.',
   radiusOnDot: 'Legt die Spur auf den Kreis, auf dem der Punkt, die Scheibe oder der Ring dieses Zeigers liegt. Bei „hintereinander radial“ zählt der Platz eines einzelnen Punkts; mit „fester Ring je Zeiger“ passt es immer.',
   dotSize: 'Ohne eigenen Wert beim Zeiger gilt der unter Zahlen → Markierung.',
-  dotGap: 'Ohne eigenen Wert beim Zeiger gilt der unter Zahlen → Markierung. Gestapelte Punkte überlappen nie.',
+  dotShift: 'Verschiebt nur den Punkt dieses Zeigers: positiv weiter weg von der Zahl, negativ näher heran.',
   numberRadius: 'Durchmesser des Kreises, auf dem die Zahlen sitzen.',
   markStyle: 'Wie die Zahlen gekennzeichnet werden, zwischen denen ein Zeiger steht.',
   dotRow: 'Wie die Punkte angeordnet sind, wenn mehrere Zeiger dieselbe Zahl markieren.',

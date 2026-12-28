@@ -294,7 +294,7 @@ function createClock(container) {
         const shift = left + r;
         left += 2 * r + v.dotSpace;
         if (v.markStyle === 'unten') {
-          const cy = Math.min(y + r + v[name + '.dotGap'], CENTER + dotEdge() - r);
+          const cy = Math.min(y + d, CENTER + dotEdge() - r);
           square(marks, x + shift, cy, r, v.markRound, { fill });
           return;
         }
@@ -308,26 +308,25 @@ function createClock(container) {
   const stacked = () => v.markStyle !== 'unten' && (v.dotRow === 'radial' || v.dotRow === 'ringe');
 
   // Größe und Abstand zum Zahlenkreis (`d`) der Punkte aller Zeiger in `names`.
+  // Die Plätze ergeben sich allein aus den allgemeinen Werten; eigene Größe und
+  // „Punkt verschieben“ eines Zeigers wirken deshalb nie auf die anderen.
   function dotLayout(names) {
     const inward = v.markStyle === 'innen';
     // Feste Ringe: Stunde innen, Minute in der Mitte, Sekunde außen, auch wenn Nachbarn fehlen.
     const fixed = stacked() && v.dotRow === 'ringe';
     const order = fixed ? (inward ? [...HAND_NAMES].reverse() : HAND_NAMES) : names;
-    let previous;
-    // Der Abstand zählt bis zum Punktrand. Gestapelt weicht ein Punkt dem vorigen aus.
-    const layout = order.map(name => {
+    const step = 2 * v.dotSize + v.dotSpace;
+    const room = dotEdge() - v.numberRadius;
+    // Am Zifferblattrand weicht der ganze Stapel nach innen aus.
+    const overflow = !stacked() || inward ? 0
+      : Math.max(0, v.dotGap + 2 * v.dotSize + (order.length - 1) * step - room);
+    return names.map(name => {
       const r = v[name + '.dotSize'];
-      let d = r + v[name + '.dotGap'];
-      if (stacked() && previous) d = Math.max(d, previous.d + previous.r + v.dotSpace + r);
-      return previous = { name, r, d };
+      // Der Abstand zählt nebeneinander bis zum Punktrand, gestapelt bis zum festen Platz.
+      let d = (stacked() ? v.dotSize + order.indexOf(name) * step - overflow : r) + v.dotGap + v[name + '.dotShift'];
+      if (!inward && v.markStyle !== 'unten') d = Math.min(d, room - r);
+      return { name, r, d };
     });
-    // Am Zifferblattrand weicht der Punktkreis nach innen aus.
-    if (!inward && v.markStyle !== 'unten') {
-      const room = dotEdge() - v.numberRadius;
-      const overflow = Math.max(0, ...layout.map(dot => dot.d + dot.r - room));
-      for (const dot of layout) dot.d = stacked() ? dot.d - overflow : Math.min(dot.d, room - dot.r);
-    }
-    return layout.filter(dot => names.includes(dot.name));
   }
 
   // Die Spur liegt auf ihrem eigenen Kreis oder auf dem der Markierung.
