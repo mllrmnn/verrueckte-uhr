@@ -372,6 +372,7 @@ function createClock(container) {
   api.update = next => {
     state = next;
     v = resolveValues(state);
+    for (const key of COLOR_KEYS) v[key] = cssColor(v[key]);
     slots = state.slots;
     for (const key of ['bg', 'face', 'ink', 'muted', 'num']) root.style.setProperty('--' + key, v[key]);
     for (const name of HAND_NAMES) root.style.setProperty('--' + name, v[name + '.color']);

@@ -80,6 +80,7 @@ const HINTS = {
   aheadOpacity: 'Deckkraft des noch kommenden Teils der Spur.',
   ink: 'Farbe für Legende und Digitalzeit.',
   faceRound: '100 ist rund, 0 quadratisch.',
+  color: 'Farbname wie red, blue oder primary, Hex wie #ff8800 oder rgb(255, 136, 0). Leeren setzt den Standard.',
   '#fixTwelve': 'Die 12 bleibt oben, auch beim Mischen.',
   '#onlyActive': 'Zeigt nur die Zahlen, zwischen denen gerade ein Zeiger steht.',
   '#dark': 'Dunkle Farben, falls das Theme welche mitbringt. Farben werden für Hell und Dunkel getrennt gemerkt.',
@@ -195,6 +196,8 @@ const DESIGNER_CSS = `
   .rangebox { display: grid; grid-template-columns: minmax(0, 1fr) 62px; gap: 6px; align-items: center; }
   .rangebox input[type="number"] { padding: 6px; }
   input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); }
+  .colorbox { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; }
+  input[aria-invalid="true"] { border-color: #f44336; }
   input[type="color"] {
     width: 100%; height: 36px; box-sizing: border-box; padding: 4px; border: 0; border-radius: 8px;
     background: var(--surface); cursor: pointer;
@@ -245,12 +248,23 @@ class CrazyClockDesigner extends HTMLElement {
     this.stage = root.querySelector('.stage');
     this.panel = root.querySelector('.panel');
     this.tabs = [];
+    this.probe = document.createElement('span');
+    this.probe.hidden = true;
+    this.pixel = Object.assign(document.createElement('canvas'), { width: 1, height: 1 })
+      .getContext('2d', { willReadFrequently: true });
+    const names = document.createElement('datalist');
+    names.id = 'colorNames';
+    names.append(...Object.keys(HA_COLORS).map(name => new Option(name)));
+    root.append(this.probe, names);
     this.buildPanel();
     this.bind();
   }
 
   connectedCallback() {
-    if (this._state) this.updateStage();
+    if (!this._state) return;
+    // Erst im Dokument lassen sich Farbnamen in die Farbe des Wählers umrechnen.
+    this.syncControls();
+    this.updateStage();
   }
 
   disconnectedCallback() {
@@ -419,11 +433,14 @@ class CrazyClockDesigner extends HTMLElement {
   buildField(field, grid, node) {
     const cell = node('div', 'cell', grid);
     const hintKey = field.key.slice(field.key.indexOf('.') + 1);
-    let input, number;
+    let input, number, swatch;
     if (field.type === 'check') {
       cell.classList.add('switchcell');
       input = this.buildSwitch('set-' + field.key, field.label, cell, node);
       this.addHint(hintKey, cell, cell, node);
+    } else if (field.type === 'color') {
+      this.buildCaption(field.label, hintKey, cell, node);
+      ({ input, swatch } = this.buildColor(field, node('div', 'colorbox', cell), node));
     } else {
       this.buildCaption(field.label, hintKey, cell, node);
       const box = field.type === 'range' ? node('div', 'rangebox', cell) : cell;
@@ -452,9 +469,53 @@ class CrazyClockDesigner extends HTMLElement {
         };
       }
     }
-    input.addEventListener('input', () => this.setValue(field, field.type === 'range' ? Number(input.value)
-      : field.type === 'check' ? input.checked : input.value));
-    this.controls.set(field.key, { field, label: cell, input, number });
+    if (field.type !== 'color') {
+      input.addEventListener('input', () => this.setValue(field, field.type === 'range' ? Number(input.value)
+        : field.type === 'check' ? input.checked : input.value));
+    }
+    this.controls.set(field.key, { field, label: cell, input, number, swatch });
+  }
+
+  // Textfeld für Farbnamen, Hex oder rgb() und daneben der Farbwähler.
+  buildColor(field, box, node) {
+    const input = node('input', '', box);
+    Object.assign(input, { type: 'text', id: 'set-' + field.key, spellcheck: false, autocomplete: 'off' });
+    input.setAttribute('aria-label', field.label);
+    input.setAttribute('list', 'colorNames');
+    const swatch = node('input', '', box);
+    swatch.type = 'color';
+    swatch.setAttribute('aria-label', field.label + ' wählen');
+    // Gültige Eingaben wirken sofort.
+    input.addEventListener('input', () => {
+      const valid = isColor(input.value);
+      input.setAttribute('aria-invalid', !valid);
+      if (valid) this.setValue(field, input.value.trim());
+    });
+    // Ein geleertes Feld kehrt zum Standard zurück, Unlesbares wird verworfen.
+    input.addEventListener('change', () => {
+      input.removeAttribute('aria-invalid');
+      if (input.value.trim() === '') {
+        const overrides = { ...overridesOf(this._state) };
+        delete overrides[storeKey(this._state, field.key)];
+        this.setOverrides(overrides);
+      }
+      input.value = resolveValues(this._state)[field.key];
+    });
+    swatch.addEventListener('input', () => {
+      input.value = swatch.value;
+      input.removeAttribute('aria-invalid');
+      this.setValue(field, swatch.value);
+    });
+    return { input, swatch };
+  }
+
+  // Der Farbwähler kennt nur #rrggbb; die Umrechnung übernimmt eine Zeichenfläche.
+  hexOf(value) {
+    this.probe.style.color = cssColor(value);
+    this.pixel.fillStyle = getComputedStyle(this.probe).color;
+    this.pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b] = this.pixel.getImageData(0, 0, 1, 1).data;
+    return '#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('');
   }
 
   setValue(field, value) {
@@ -462,12 +523,19 @@ class CrazyClockDesigner extends HTMLElement {
   }
 
   syncControls() {
-    const v = this.clock.values;
+    // Die Felder zeigen die Eingabe (etwa „red“), nicht die daraus berechnete Farbe.
+    const v = resolveValues(this._state);
     const focused = this.shadowRoot.activeElement;
-    for (const { field, label, input, number } of this.controls.values()) {
+    for (const { field, label, input, number, swatch } of this.controls.values()) {
       const value = v[field.key];
       if (field.type === 'check') input.checked = value;
-      else input.value = value;
+      else if (field.type === 'color') {
+        if (input !== focused) {
+          input.value = value;
+          input.removeAttribute('aria-invalid');
+        }
+        swatch.value = this.hexOf(value);
+      } else input.value = value;
       if (number && number !== focused) number.value = value * (field.times || 1);
       label.hidden = Boolean(field.show) && !field.show(v);
     }
@@ -543,7 +611,8 @@ class CrazyClockDesigner extends HTMLElement {
     const id = Object.keys(state.themes).find(key => state.themes[key].name === name) || 'eigen-' + Date.now();
     // Farben, die nur der Zeigerfarbe folgen, werden nicht festgeschrieben.
     const fixed = f => !f.inherit || storeKey(state, f.key) in overridesOf(state) || f.key in themeDefaults(state);
-    const values = Object.fromEntries(FIELDS.filter(fixed).map(f => [f.key, this.clock.values[f.key]]));
+    const current = resolveValues(state);
+    const values = Object.fromEntries(FIELDS.filter(fixed).map(f => [f.key, current[f.key]]));
     const themes = { ...state.themes, [id]: { name, values, colors: {}, onlyActive: state.onlyActive } };
     this.$('themeName').value = '';
     this.chooseTheme(id, { themes, values: { ...state.values, [id]: {} } });

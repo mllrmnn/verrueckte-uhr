@@ -2,6 +2,32 @@ const CENTER = 200;
 const HAND_NAMES = ['hour', 'minute', 'second'];
 const color = name => `var(--${name})`;
 
+// ---------- Farben ----------
+// Farbnamen von Home Assistant. In HA gilt die Farbe des Dashboard-Themes,
+// sonst (HTML-Seite) der hier hinterlegte Standardwert.
+const HA_COLORS = {
+  primary: '#03a9f4', accent: '#ff9800', red: '#f44336', pink: '#e91e63', purple: '#926bc7',
+  'deep-purple': '#6e41ab', indigo: '#3f51b5', blue: '#2196f3', 'light-blue': '#03a9f4', cyan: '#00bcd4',
+  teal: '#009688', green: '#4caf50', 'light-green': '#8bc34a', lime: '#cddc39', yellow: '#ffeb3b',
+  amber: '#ffc107', orange: '#ff9800', 'deep-orange': '#ff6f22', brown: '#795548', 'light-grey': '#bdbdbd',
+  grey: '#9e9e9e', 'dark-grey': '#606060', 'blue-grey': '#607d8b', black: '#000000', white: '#ffffff',
+  disabled: '#bdbdbd',
+};
+const haName = value => {
+  const name = String(value).trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(HA_COLORS, name) ? name : null;
+};
+// Gültig sind HA-Farbnamen und alles, was der Browser als Farbe versteht (Hex, rgb(), …).
+const isColor = value => typeof value === 'string' && (haName(value) !== null || CSS.supports('color', value.trim()));
+// Macht aus der Eingabe eine Farbe, mit der der Browser zeichnen kann.
+function cssColor(value) {
+  const name = haName(value);
+  if (name) {
+    return `var(--${name}-color, ${HA_COLORS[name]})`;
+  }
+  return isColor(value) ? value.trim() : '#888888';
+}
+
 // ---------- Einstellungen ----------
 // Jede Einstellung gibt es in jedem Theme; ein Theme ist nur ein Satz von Standardwerten.
 const range = (key, label, min, max, extra = {}) => ({ key, label, type: 'range', min, max, ...extra });
@@ -286,7 +312,9 @@ function resolveValues(state) {
   const v = themeDefaults(state);
   const overrides = overridesOf(state);
   for (const { key } of FIELDS) {
-    if (storeKey(state, key) in overrides) v[key] = overrides[storeKey(state, key)];
+    const stored = storeKey(state, key);
+    // Unlesbare Farben (etwa aus handgeschriebenem YAML) zählen nicht.
+    if (stored in overrides && (!COLOR_KEYS.has(key) || isColor(overrides[stored]))) v[key] = overrides[stored];
   }
   for (const { key, inherit } of FIELDS) {
     if (inherit && !v[key]) v[key] = v[inherit];
