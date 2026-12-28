@@ -772,16 +772,14 @@ function createClock(container) {
     cancelAnimationFrame(frame);
   };
 
-  // Die gleitende Sekunde braucht jedes Bild, die gleitende Minute wenige Takte je Sekunde,
-  // sonst reicht ein Takt je Sekunde. Das schont Wandtablets.
+  // Gleitende Zeiger brauchen jedes Bild, sonst reicht ein Takt je Sekunde.
   api.start = () => {
     api.stop();
     running = true;
     const tick = () => {
       api.render();
       if (!running) return;
-      if (v && (v['second.smooth'] || api.speed > 1)) frame = requestAnimationFrame(tick);
-      else if (v && v['minute.smooth']) timer = setTimeout(tick, 200 - Date.now() % 200 + 5);
+      if (v && (v['second.smooth'] || v['minute.smooth'] || api.speed > 1)) frame = requestAnimationFrame(tick);
       else timer = setTimeout(tick, 1000 - Date.now() % 1000 + 5);
     };
     tick();
