@@ -17,7 +17,7 @@ const ICONS = {
 const handTab = (name, title) => ({ title, sections: [
   ['Zeiger', ['shape', 'smooth', 'length', 'width', 'tail', 'round', 'color']],
   ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
-  ['Spur', ['trail', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
+  ['Spur', ['trail', 'dotSteps', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
   ['Markierung und Leuchten', ['markColor', 'dotStyle', 'dotSize', 'dotShift', 'glow', 'glowColor']],
 ].map(([label, keys]) => [label, keys.map(key => name + '.' + key)]) });
 
@@ -69,6 +69,7 @@ const HINTS = {
   tipRing: '0 ist eine volle Scheibe, sonst die Stärke des Rings.',
   trail: 'Zeigt den Weg von der letzten zur nächsten Zahl.',
   radius: 'Durchmesser des Kreises, auf dem die Spur liegt.',
+  dotSteps: 'Ein Punkt an jeder Stelle, an der der Zeiger ohne „Gleiten“ stehen würde: Minute und Sekunde fünf Schritte je Zahl, die Stunde einen.',
   trimStart: 'Lässt die Spur später beginnen.',
   trimEnd: 'Lässt die Spur früher enden.',
   markColor: 'Farbe, mit der die aktuellen Zahlen dieses Zeigers markiert werden.',

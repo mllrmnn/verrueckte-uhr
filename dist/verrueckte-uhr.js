@@ -4,6 +4,8 @@
 
 const CENTER = 200;
 const HAND_NAMES = ['hour', 'minute', 'second'];
+// Schritte von einer Zahl zur nächsten.
+const HAND_STEPS = { hour: 1, minute: 5, second: 5 };
 const color = name => `var(--${name})`;
 
 // ---------- Farben ----------
@@ -80,10 +82,13 @@ function handGroup(name, title) {
     range(k('radius'), 'Spur-Durchmesser', 40, 150,
       { show: v => hasTrail(v) && (!v[k('radiusOnDot')] || (isDots(v) && dotStyle(v, name) === 'unten')), times: 2 }),
     range(k('trailWidth'), 'Spur-Stärke', 0.5, 16, { step: 0.5, show: hasTrail }),
-    range(k('spacing'), 'Punktabstand (Grad)', 4, 30, { show: v => v[k('trail')] === 'dots' }),
+    check(k('dotSteps'), 'Punkte je Zeigerschritt', { show: v => v[k('trail')] === 'dots' }),
+    range(k('spacing'), 'Punktabstand (Grad)', 4, 30, { show: v => v[k('trail')] === 'dots' && !v[k('dotSteps')] }),
     range(k('trailRound'), 'Spur-Abrundung', 0, 100, { show: hasTrail }),
-    range(k('trimStart'), 'Anfang kürzen (Grad)', 0, 60, { show: hasTrail }),
-    range(k('trimEnd'), 'Ende kürzen (Grad)', 0, 60, { show: hasTrail }),
+    range(k('trimStart'), 'Anfang kürzen (Grad)', 0, 60,
+      { show: v => hasTrail(v) && !(v[k('trail')] === 'dots' && v[k('dotSteps')]) }),
+    range(k('trimEnd'), 'Ende kürzen (Grad)', 0, 60,
+      { show: v => hasTrail(v) && !(v[k('trail')] === 'dots' && v[k('dotSteps')]) }),
     range(k('glow'), 'Leuchten', 0, 100),
   ] };
 }
@@ -167,7 +172,7 @@ const COLOR_KEYS = new Set(FIELDS.filter(f => f.type === 'color').map(f => f.key
 function hand(name, values) {
   const full = { shape: 'line', length: 100, width: 4, tail: 0, round: 100, tip: 0,
     tipOffset: 12, tipRound: 100, tipRing: 0, trailRound: 100,
-    trail: 'arc', radius: 100, radiusOnDot: false, trailWidth: 6, spacing: 8, trimStart: 0, trimEnd: 0, glow: 0, ...values };
+    trail: 'arc', dotSteps: false, radius: 100, radiusOnDot: false, trailWidth: 6, spacing: 8, trimStart: 0, trimEnd: 0, glow: 0, ...values };
   return Object.fromEntries(Object.entries(full).map(([key, value]) => [name + '.' + key, value]));
 }
 
@@ -586,8 +591,11 @@ function createClock(container) {
         if (next !== key) {
           key = next;
           g.replaceChildren();
-          const [from, to] = h ? trimmed(h.sweep, get('trimStart'), get('trimEnd')) : [0, 0];
-          const steps = h ? Math.max(1, Math.round((to - from) / get('spacing'))) : 0;
+          // Je Zeigerschritt: ein Punkt an jeder Stelle, an der der Zeiger ohne „Gleiten“ steht
+          // (Minute und Sekunde fünf Schritte zwischen zwei Zahlen, die Stunde einen).
+          const perStep = get('dotSteps');
+          const [from, to] = !h ? [0, 0] : perStep ? [0, h.sweep] : trimmed(h.sweep, get('trimStart'), get('trimEnd'));
+          const steps = !h ? 0 : perStep ? HAND_STEPS[name] : Math.max(1, Math.round((to - from) / get('spacing')));
           dots = [...Array(h ? steps + 1 : 0).keys()].map(i => {
             const offset = from + (to - from) * i / steps;
             const group = el('g', {}, g);
@@ -597,7 +605,7 @@ function createClock(container) {
           });
         }
         dots.forEach(dot => {
-          const passed = dot.offset <= h.sweep * h.progress;
+          const passed = dot.offset <= h.sweep * h.progress + .01;
           dot.group.setAttribute('opacity', passed ? done : ahead);
           dot.node.setAttribute('fill', get(passed ? 'trailColor' : 'aheadColor'));
         });
@@ -901,7 +909,7 @@ const ICONS = {
 const handTab = (name, title) => ({ title, sections: [
   ['Zeiger', ['shape', 'smooth', 'length', 'width', 'tail', 'round', 'color']],
   ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
-  ['Spur', ['trail', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
+  ['Spur', ['trail', 'dotSteps', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
   ['Markierung und Leuchten', ['markColor', 'dotStyle', 'dotSize', 'dotShift', 'glow', 'glowColor']],
 ].map(([label, keys]) => [label, keys.map(key => name + '.' + key)]) });
 
@@ -953,6 +961,7 @@ const HINTS = {
   tipRing: '0 ist eine volle Scheibe, sonst die Stärke des Rings.',
   trail: 'Zeigt den Weg von der letzten zur nächsten Zahl.',
   radius: 'Durchmesser des Kreises, auf dem die Spur liegt.',
+  dotSteps: 'Ein Punkt an jeder Stelle, an der der Zeiger ohne „Gleiten“ stehen würde: Minute und Sekunde fünf Schritte je Zahl, die Stunde einen.',
   trimStart: 'Lässt die Spur später beginnen.',
   trimEnd: 'Lässt die Spur früher enden.',
   markColor: 'Farbe, mit der die aktuellen Zahlen dieses Zeigers markiert werden.',

@@ -194,8 +194,11 @@ function createClock(container) {
         if (next !== key) {
           key = next;
           g.replaceChildren();
-          const [from, to] = h ? trimmed(h.sweep, get('trimStart'), get('trimEnd')) : [0, 0];
-          const steps = h ? Math.max(1, Math.round((to - from) / get('spacing'))) : 0;
+          // Je Zeigerschritt: ein Punkt an jeder Stelle, an der der Zeiger ohne „Gleiten“ steht
+          // (Minute und Sekunde fünf Schritte zwischen zwei Zahlen, die Stunde einen).
+          const perStep = get('dotSteps');
+          const [from, to] = !h ? [0, 0] : perStep ? [0, h.sweep] : trimmed(h.sweep, get('trimStart'), get('trimEnd'));
+          const steps = !h ? 0 : perStep ? HAND_STEPS[name] : Math.max(1, Math.round((to - from) / get('spacing')));
           dots = [...Array(h ? steps + 1 : 0).keys()].map(i => {
             const offset = from + (to - from) * i / steps;
             const group = el('g', {}, g);
@@ -205,7 +208,7 @@ function createClock(container) {
           });
         }
         dots.forEach(dot => {
-          const passed = dot.offset <= h.sweep * h.progress;
+          const passed = dot.offset <= h.sweep * h.progress + .01;
           dot.group.setAttribute('opacity', passed ? done : ahead);
           dot.node.setAttribute('fill', get(passed ? 'trailColor' : 'aheadColor'));
         });
