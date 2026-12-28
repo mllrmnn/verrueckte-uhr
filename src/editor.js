@@ -29,7 +29,7 @@ const LAYOUT = [
     { title: 'Export und Import', sections: [['Übertragen', ['#transfer']]] },
   ] },
   { id: 'numbers', title: 'Zahlen', sub: 'Anordnung, Schrift und Markierung', tabs: [
-    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive']]] },
+    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive', '#shuffleOnLoad']]] },
     { title: 'Schrift', sections: [['Schrift', ['numberRadius', 'font', 'fontSize', 'fontWeight', 'num', 'active', 'onDisc']]] },
     { title: 'Markierung', sections: [
       ['Punktlage', ['markStyle', 'dotRow', 'dotCustom']],
@@ -86,6 +86,7 @@ const HINTS = {
   faceRound: '100 ist rund, 0 quadratisch.',
   color: 'Farbname wie red, blue oder primary, Hex wie #ff8800 oder rgb(255, 136, 0). Leeren setzt den Standard.',
   '#fixTwelve': 'Die 12 bleibt oben, auch beim Mischen.',
+  '#shuffleOnLoad': 'Beim Neuladen und bei jedem Öffnen der Dashboard-Ansicht werden die Zahlen neu verteilt. Die eigene Anordnung gilt dann nicht.',
   '#onlyActive': 'Zeigt nur die Zahlen, zwischen denen gerade ein Zeiger steht.',
   '#dark': 'Dunkle Farben, falls das Theme welche mitbringt. Farben werden für Hell und Dunkel getrennt gemerkt.',
   '#transparent': 'Die Karte ohne eigenen Hintergrund.',
@@ -93,6 +94,7 @@ const HINTS = {
 
 const SWITCHES = {
   fixTwelve: '12 fest oben', onlyActive: 'Nur aktive Zahlen', dark: 'Dunkel',
+  shuffleOnLoad: 'Bei jedem Öffnen neu mischen',
   digital: 'Digitalzeit', legend: 'Legende', transparent: 'Transparenter Hintergrund',
 };
 const CARD_ONLY = new Set(['transparent']);
@@ -702,7 +704,7 @@ class CrazyClockDesigner extends HTMLElement {
 
   bind() {
     this.$('search').oninput = () => this.search();
-    for (const id of ['dark', 'onlyActive', 'digital', 'legend', 'transparent']) {
+    for (const id of ['dark', 'onlyActive', 'digital', 'legend', 'transparent', 'shuffleOnLoad']) {
       this.$(id).onchange = () => this.change({ [id]: this.$(id).checked });
     }
     // Beim Anhaken wandert die 12 sofort nach oben.

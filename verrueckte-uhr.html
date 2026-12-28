@@ -327,7 +327,7 @@ function normalizeState(raw = {}, defaults = {}) {
   state.theme = themeOf(state, input.theme) ? input.theme : 'klassisch';
   state.slots = validSlots(input.slots) ? [...input.slots] : [...DEFAULT_SLOTS];
   for (const [key, fallback] of Object.entries({ fixTwelve: true, onlyActive: false, dark: true,
-    legend: false, digital: false, transparent: false })) {
+    legend: false, digital: false, transparent: false, shuffleOnLoad: false })) {
     state[key] = typeof input[key] === 'boolean' ? input[key] : fallback;
   }
   return state;
@@ -387,8 +387,8 @@ function migrate(id, old) {
 const FILE_FORMAT = 'verrueckte-uhr';
 
 function exportData(state) {
-  const { theme, themes, values, slots, fixTwelve, onlyActive, dark } = state;
-  return { format: FILE_FORMAT, version: 1, theme, themes, values, slots, fixTwelve, onlyActive, dark };
+  const { theme, themes, values, slots, fixTwelve, onlyActive, dark, shuffleOnLoad } = state;
+  return { format: FILE_FORMAT, version: 1, theme, themes, values, slots, fixTwelve, onlyActive, dark, shuffleOnLoad };
 }
 
 // Der Import ersetzt Werte gleicher Themes; weitere eigene Themes bleiben erhalten.
@@ -402,7 +402,7 @@ function importData(state, data) {
     themes: { ...state.themes, ...ownThemes(data.themes) },
     values: { ...state.values, ...data.values },
     theme: pick('theme'), slots: validSlots(data.slots) ? data.slots : state.slots,
-    fixTwelve: pick('fixTwelve'), onlyActive: pick('onlyActive'), dark: pick('dark'),
+    fixTwelve: pick('fixTwelve'), onlyActive: pick('onlyActive'), dark: pick('dark'), shuffleOnLoad: pick('shuffleOnLoad'),
   });
 }
 
@@ -927,7 +927,7 @@ const LAYOUT = [
     { title: 'Export und Import', sections: [['Übertragen', ['#transfer']]] },
   ] },
   { id: 'numbers', title: 'Zahlen', sub: 'Anordnung, Schrift und Markierung', tabs: [
-    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive']]] },
+    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive', '#shuffleOnLoad']]] },
     { title: 'Schrift', sections: [['Schrift', ['numberRadius', 'font', 'fontSize', 'fontWeight', 'num', 'active', 'onDisc']]] },
     { title: 'Markierung', sections: [
       ['Punktlage', ['markStyle', 'dotRow', 'dotCustom']],
@@ -984,6 +984,7 @@ const HINTS = {
   faceRound: '100 ist rund, 0 quadratisch.',
   color: 'Farbname wie red, blue oder primary, Hex wie #ff8800 oder rgb(255, 136, 0). Leeren setzt den Standard.',
   '#fixTwelve': 'Die 12 bleibt oben, auch beim Mischen.',
+  '#shuffleOnLoad': 'Beim Neuladen und bei jedem Öffnen der Dashboard-Ansicht werden die Zahlen neu verteilt. Die eigene Anordnung gilt dann nicht.',
   '#onlyActive': 'Zeigt nur die Zahlen, zwischen denen gerade ein Zeiger steht.',
   '#dark': 'Dunkle Farben, falls das Theme welche mitbringt. Farben werden für Hell und Dunkel getrennt gemerkt.',
   '#transparent': 'Die Karte ohne eigenen Hintergrund.',
@@ -991,6 +992,7 @@ const HINTS = {
 
 const SWITCHES = {
   fixTwelve: '12 fest oben', onlyActive: 'Nur aktive Zahlen', dark: 'Dunkel',
+  shuffleOnLoad: 'Bei jedem Öffnen neu mischen',
   digital: 'Digitalzeit', legend: 'Legende', transparent: 'Transparenter Hintergrund',
 };
 const CARD_ONLY = new Set(['transparent']);
@@ -1600,7 +1602,7 @@ class CrazyClockDesigner extends HTMLElement {
 
   bind() {
     this.$('search').oninput = () => this.search();
-    for (const id of ['dark', 'onlyActive', 'digital', 'legend', 'transparent']) {
+    for (const id of ['dark', 'onlyActive', 'digital', 'legend', 'transparent', 'shuffleOnLoad']) {
       this.$(id).onchange = () => this.change({ [id]: this.$(id).checked });
     }
     // Beim Anhaken wandert die 12 sofort nach oben.
@@ -1670,9 +1672,10 @@ function loadState() {
   }
   const fixTwelve = read('fixTwelve') ?? true;
   const saved = read('anordnung');
+  const shuffleOnLoad = read('shuffleOnLoad') ?? false;
   return normalizeState({
-    theme, themes, values, fixTwelve,
-    slots: validSlots(saved) ? saved : shuffledSlots(fixTwelve),
+    theme, themes, values, fixTwelve, shuffleOnLoad,
+    slots: validSlots(saved) && !shuffleOnLoad ? saved : shuffledSlots(fixTwelve),
     onlyActive: read('onlyActive'), dark: read('dark'), digital: read('digital'), legend: read('legend') ?? true,
   });
 }
@@ -1686,7 +1689,7 @@ function saveState(state) {
   write('eigene-themes', state.themes);
   for (const id of [...Object.keys(BUILT_IN), ...storedThemes]) write('werte.' + id, state.values[id] || {});
   write('anordnung', state.slots);
-  for (const key of ['theme', 'fixTwelve', 'onlyActive', 'dark', 'digital', 'legend']) write(key, state[key]);
+  for (const key of ['theme', 'fixTwelve', 'onlyActive', 'dark', 'digital', 'legend', 'shuffleOnLoad']) write(key, state[key]);
 }
 
 const designer = document.querySelector('verrueckte-uhr-designer');

@@ -307,7 +307,7 @@ function normalizeState(raw = {}, defaults = {}) {
   state.theme = themeOf(state, input.theme) ? input.theme : 'klassisch';
   state.slots = validSlots(input.slots) ? [...input.slots] : [...DEFAULT_SLOTS];
   for (const [key, fallback] of Object.entries({ fixTwelve: true, onlyActive: false, dark: true,
-    legend: false, digital: false, transparent: false })) {
+    legend: false, digital: false, transparent: false, shuffleOnLoad: false })) {
     state[key] = typeof input[key] === 'boolean' ? input[key] : fallback;
   }
   return state;
@@ -367,8 +367,8 @@ function migrate(id, old) {
 const FILE_FORMAT = 'verrueckte-uhr';
 
 function exportData(state) {
-  const { theme, themes, values, slots, fixTwelve, onlyActive, dark } = state;
-  return { format: FILE_FORMAT, version: 1, theme, themes, values, slots, fixTwelve, onlyActive, dark };
+  const { theme, themes, values, slots, fixTwelve, onlyActive, dark, shuffleOnLoad } = state;
+  return { format: FILE_FORMAT, version: 1, theme, themes, values, slots, fixTwelve, onlyActive, dark, shuffleOnLoad };
 }
 
 // Der Import ersetzt Werte gleicher Themes; weitere eigene Themes bleiben erhalten.
@@ -382,6 +382,6 @@ function importData(state, data) {
     themes: { ...state.themes, ...ownThemes(data.themes) },
     values: { ...state.values, ...data.values },
     theme: pick('theme'), slots: validSlots(data.slots) ? data.slots : state.slots,
-    fixTwelve: pick('fixTwelve'), onlyActive: pick('onlyActive'), dark: pick('dark'),
+    fixTwelve: pick('fixTwelve'), onlyActive: pick('onlyActive'), dark: pick('dark'), shuffleOnLoad: pick('shuffleOnLoad'),
   });
 }

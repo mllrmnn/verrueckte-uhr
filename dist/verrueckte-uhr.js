@@ -311,7 +311,7 @@ function normalizeState(raw = {}, defaults = {}) {
   state.theme = themeOf(state, input.theme) ? input.theme : 'klassisch';
   state.slots = validSlots(input.slots) ? [...input.slots] : [...DEFAULT_SLOTS];
   for (const [key, fallback] of Object.entries({ fixTwelve: true, onlyActive: false, dark: true,
-    legend: false, digital: false, transparent: false })) {
+    legend: false, digital: false, transparent: false, shuffleOnLoad: false })) {
     state[key] = typeof input[key] === 'boolean' ? input[key] : fallback;
   }
   return state;
@@ -371,8 +371,8 @@ function migrate(id, old) {
 const FILE_FORMAT = 'verrueckte-uhr';
 
 function exportData(state) {
-  const { theme, themes, values, slots, fixTwelve, onlyActive, dark } = state;
-  return { format: FILE_FORMAT, version: 1, theme, themes, values, slots, fixTwelve, onlyActive, dark };
+  const { theme, themes, values, slots, fixTwelve, onlyActive, dark, shuffleOnLoad } = state;
+  return { format: FILE_FORMAT, version: 1, theme, themes, values, slots, fixTwelve, onlyActive, dark, shuffleOnLoad };
 }
 
 // Der Import ersetzt Werte gleicher Themes; weitere eigene Themes bleiben erhalten.
@@ -386,7 +386,7 @@ function importData(state, data) {
     themes: { ...state.themes, ...ownThemes(data.themes) },
     values: { ...state.values, ...data.values },
     theme: pick('theme'), slots: validSlots(data.slots) ? data.slots : state.slots,
-    fixTwelve: pick('fixTwelve'), onlyActive: pick('onlyActive'), dark: pick('dark'),
+    fixTwelve: pick('fixTwelve'), onlyActive: pick('onlyActive'), dark: pick('dark'), shuffleOnLoad: pick('shuffleOnLoad'),
   });
 }
 
@@ -911,7 +911,7 @@ const LAYOUT = [
     { title: 'Export und Import', sections: [['Übertragen', ['#transfer']]] },
   ] },
   { id: 'numbers', title: 'Zahlen', sub: 'Anordnung, Schrift und Markierung', tabs: [
-    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive']]] },
+    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive', '#shuffleOnLoad']]] },
     { title: 'Schrift', sections: [['Schrift', ['numberRadius', 'font', 'fontSize', 'fontWeight', 'num', 'active', 'onDisc']]] },
     { title: 'Markierung', sections: [
       ['Punktlage', ['markStyle', 'dotRow', 'dotCustom']],
@@ -968,6 +968,7 @@ const HINTS = {
   faceRound: '100 ist rund, 0 quadratisch.',
   color: 'Farbname wie red, blue oder primary, Hex wie #ff8800 oder rgb(255, 136, 0). Leeren setzt den Standard.',
   '#fixTwelve': 'Die 12 bleibt oben, auch beim Mischen.',
+  '#shuffleOnLoad': 'Beim Neuladen und bei jedem Öffnen der Dashboard-Ansicht werden die Zahlen neu verteilt. Die eigene Anordnung gilt dann nicht.',
   '#onlyActive': 'Zeigt nur die Zahlen, zwischen denen gerade ein Zeiger steht.',
   '#dark': 'Dunkle Farben, falls das Theme welche mitbringt. Farben werden für Hell und Dunkel getrennt gemerkt.',
   '#transparent': 'Die Karte ohne eigenen Hintergrund.',
@@ -975,6 +976,7 @@ const HINTS = {
 
 const SWITCHES = {
   fixTwelve: '12 fest oben', onlyActive: 'Nur aktive Zahlen', dark: 'Dunkel',
+  shuffleOnLoad: 'Bei jedem Öffnen neu mischen',
   digital: 'Digitalzeit', legend: 'Legende', transparent: 'Transparenter Hintergrund',
 };
 const CARD_ONLY = new Set(['transparent']);
@@ -1584,7 +1586,7 @@ class CrazyClockDesigner extends HTMLElement {
 
   bind() {
     this.$('search').oninput = () => this.search();
-    for (const id of ['dark', 'onlyActive', 'digital', 'legend', 'transparent']) {
+    for (const id of ['dark', 'onlyActive', 'digital', 'legend', 'transparent', 'shuffleOnLoad']) {
       this.$(id).onchange = () => this.change({ [id]: this.$(id).checked });
     }
     // Beim Anhaken wandert die 12 sofort nach oben.
@@ -1630,7 +1632,7 @@ class CrazyClockDesigner extends HTMLElement {
 // Die Kartenkonfiguration ist der Zustand der Uhr. Damit zeigen alle Geräte dasselbe.
 const CARD_TYPE = 'verrueckte-uhr-card';
 const STATE_KEYS = ['theme', 'themes', 'values', 'slots', 'fixTwelve', 'onlyActive', 'dark',
-  'legend', 'digital', 'transparent'];
+  'legend', 'digital', 'transparent', 'shuffleOnLoad'];
 
 class CrazyClockCard extends HTMLElement {
   constructor() {
@@ -1647,7 +1649,20 @@ class CrazyClockCard extends HTMLElement {
 
   setConfig(config) {
     this.state = normalizeState(config);
-    this.clock.update(this.state);
+    this.show();
+  }
+
+  // Zufällige Anordnung je Ansicht; sie wird nicht in der Konfiguration gespeichert
+  // und bleibt beim Ändern von Einstellungen bestehen.
+  arrangement() {
+    const { shuffleOnLoad, fixTwelve, slots } = this.state;
+    if (!shuffleOnLoad) return slots;
+    if (!this.random || (fixTwelve && this.random[0] !== 0)) this.random = shuffledSlots(fixTwelve);
+    return this.random;
+  }
+
+  show() {
+    this.clock.update({ ...this.state, slots: this.arrangement() });
     const v = this.clock.values;
     this.card.classList.toggle('transparent', this.state.transparent);
     this.card.style.background = this.state.transparent ? '' : v.bg;
@@ -1657,11 +1672,21 @@ class CrazyClockCard extends HTMLElement {
   }
 
   connectedCallback() {
-    if (this.state) this.clock.start();
+    if (!this.state) return;
+    if (this.left) {
+      // Die Ansicht wurde neu geöffnet.
+      this.left = false;
+      this.random = null;
+      this.show();
+    } else {
+      this.clock.start();
+    }
   }
 
   disconnectedCallback() {
     this.clock.stop();
+    // Ein bloßes Umhängen im Layout zählt nicht als Verlassen der Ansicht.
+    setTimeout(() => this.left = !this.isConnected, 0);
   }
 
   // Home Assistant setzt `hass` bei jeder Änderung; die Uhr braucht daraus nichts.

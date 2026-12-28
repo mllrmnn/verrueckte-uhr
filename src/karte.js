@@ -2,7 +2,7 @@
 // Die Kartenkonfiguration ist der Zustand der Uhr. Damit zeigen alle Geräte dasselbe.
 const CARD_TYPE = 'verrueckte-uhr-card';
 const STATE_KEYS = ['theme', 'themes', 'values', 'slots', 'fixTwelve', 'onlyActive', 'dark',
-  'legend', 'digital', 'transparent'];
+  'legend', 'digital', 'transparent', 'shuffleOnLoad'];
 
 class CrazyClockCard extends HTMLElement {
   constructor() {
@@ -19,7 +19,20 @@ class CrazyClockCard extends HTMLElement {
 
   setConfig(config) {
     this.state = normalizeState(config);
-    this.clock.update(this.state);
+    this.show();
+  }
+
+  // Zufällige Anordnung je Ansicht; sie wird nicht in der Konfiguration gespeichert
+  // und bleibt beim Ändern von Einstellungen bestehen.
+  arrangement() {
+    const { shuffleOnLoad, fixTwelve, slots } = this.state;
+    if (!shuffleOnLoad) return slots;
+    if (!this.random || (fixTwelve && this.random[0] !== 0)) this.random = shuffledSlots(fixTwelve);
+    return this.random;
+  }
+
+  show() {
+    this.clock.update({ ...this.state, slots: this.arrangement() });
     const v = this.clock.values;
     this.card.classList.toggle('transparent', this.state.transparent);
     this.card.style.background = this.state.transparent ? '' : v.bg;
@@ -29,11 +42,21 @@ class CrazyClockCard extends HTMLElement {
   }
 
   connectedCallback() {
-    if (this.state) this.clock.start();
+    if (!this.state) return;
+    if (this.left) {
+      // Die Ansicht wurde neu geöffnet.
+      this.left = false;
+      this.random = null;
+      this.show();
+    } else {
+      this.clock.start();
+    }
   }
 
   disconnectedCallback() {
     this.clock.stop();
+    // Ein bloßes Umhängen im Layout zählt nicht als Verlassen der Ansicht.
+    setTimeout(() => this.left = !this.isConnected, 0);
   }
 
   // Home Assistant setzt `hass` bei jeder Änderung; die Uhr braucht daraus nichts.

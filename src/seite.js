@@ -26,9 +26,10 @@ function loadState() {
   }
   const fixTwelve = read('fixTwelve') ?? true;
   const saved = read('anordnung');
+  const shuffleOnLoad = read('shuffleOnLoad') ?? false;
   return normalizeState({
-    theme, themes, values, fixTwelve,
-    slots: validSlots(saved) ? saved : shuffledSlots(fixTwelve),
+    theme, themes, values, fixTwelve, shuffleOnLoad,
+    slots: validSlots(saved) && !shuffleOnLoad ? saved : shuffledSlots(fixTwelve),
     onlyActive: read('onlyActive'), dark: read('dark'), digital: read('digital'), legend: read('legend') ?? true,
   });
 }
@@ -42,7 +43,7 @@ function saveState(state) {
   write('eigene-themes', state.themes);
   for (const id of [...Object.keys(BUILT_IN), ...storedThemes]) write('werte.' + id, state.values[id] || {});
   write('anordnung', state.slots);
-  for (const key of ['theme', 'fixTwelve', 'onlyActive', 'dark', 'digital', 'legend']) write(key, state[key]);
+  for (const key of ['theme', 'fixTwelve', 'onlyActive', 'dark', 'digital', 'legend', 'shuffleOnLoad']) write(key, state[key]);
 }
 
 const designer = document.querySelector('verrueckte-uhr-designer');
