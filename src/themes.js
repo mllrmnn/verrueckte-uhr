@@ -142,6 +142,7 @@ const GROUPS = [
     range('dotSpace', 'Abstand der Punkte', 0, 20, { step: 0.5, show: isDots }),
   ] },
   { title: 'Zifferblatt', fields: [
+    range('margin', 'Außenabstand', 0, 60),
     range('faceRound', 'Abrundung Blatt', 0, 100),
     range('rimWidth', 'Randbreite', 0, 16),
     colorField('rimColor', 'Randfarbe', { show: v => v.rimWidth > 0 }),
@@ -171,7 +172,7 @@ const BASE = {
   fontWeight: '700', markStyle: 'disc', markSize: 21, markWidth: 4, dotRow: 'bogen', dotGap: 15, dotSize: 4,
   rimWidth: 0, ticks: '0', tickStyle: 'line', tickWidth: 4, tickLength: 10, hubSize: 6,
   'hour.smooth': true, 'minute.smooth': true, 'second.smooth': false,
-  dotCustom: false,
+  dotCustom: false, margin: 0,
   'hour.dotStyle': '', 'minute.dotStyle': '', 'second.dotStyle': '',
   'hour.dotShift': 0, 'minute.dotShift': 0, 'second.dotShift': 0,
   onDisc: '#ffffff', markOffset: 0, markRound: 100, dotSpace: 3,

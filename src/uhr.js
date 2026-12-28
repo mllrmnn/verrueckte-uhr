@@ -357,6 +357,7 @@ function createClock(container) {
         half = Math.max(half, reach + r + 4);
       }
     }
+    half += v.margin;
     $('clock').setAttribute('viewBox', `${CENTER - half} ${CENTER - half} ${2 * half} ${2 * half}`);
   }
 

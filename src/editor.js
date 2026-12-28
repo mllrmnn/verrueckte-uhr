@@ -42,7 +42,7 @@ const LAYOUT = [
   ] },
   { id: 'face', title: 'Zifferblatt', sub: 'Blatt, Striche und Farben', tabs: [
     { title: 'Blatt', sections: [
-      ['Form und Rand', ['faceRound', 'rimWidth', 'rimColor']],
+      ['Form und Rand', ['margin', 'faceRound', 'rimWidth', 'rimColor']],
       ['Mittelpunkt', ['hubSize', 'hubRound', 'hubColor']],
     ] },
     { title: 'Striche', sections: [
@@ -82,6 +82,7 @@ const HINTS = {
   doneOpacity: 'Deckkraft des schon zurückgelegten Teils der Spur.',
   aheadOpacity: 'Deckkraft des noch kommenden Teils der Spur.',
   ink: 'Farbe für Legende und Digitalzeit.',
+  margin: 'Freier Platz rund um die Uhr samt allem, was über das Zifferblatt hinausragt.',
   faceRound: '100 ist rund, 0 quadratisch.',
   color: 'Farbname wie red, blue oder primary, Hex wie #ff8800 oder rgb(255, 136, 0). Leeren setzt den Standard.',
   '#fixTwelve': 'Die 12 bleibt oben, auch beim Mischen.',
