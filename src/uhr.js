@@ -82,6 +82,14 @@ function createClock(container) {
     return { from, to, start, sweep, angle: start + sweep * progress, progress };
   }
 
+  // Wie bei einer gewöhnlichen Uhr gleichmäßig im Kreis, unabhängig von der Anordnung.
+  // Markiert werden die Zahlen auf den beiden Plätzen, zwischen denen der Zeiger steht.
+  function around(position) {
+    const place = Math.floor(position), progress = position - place;
+    const from = slots.indexOf(place), to = slots.indexOf((place + 1) % 12);
+    return { from, to, start: place * 30, sweep: 30, angle: (place + progress) * 30, progress };
+  }
+
   function handsAt(date) {
     const s = date.getSeconds() + date.getMilliseconds() / 1000;
     const m = date.getMinutes();
@@ -93,7 +101,7 @@ function createClock(container) {
     return {
       hour:   segment(Math.floor(hour), hour % 1),
       minute: segment(Math.floor(minute / 5), (minute / 5) % 1),
-      second: segment(Math.floor(second / 5), (second / 5) % 1),
+      second: v['second.free'] ? around(second / 5) : segment(Math.floor(second / 5), (second / 5) % 1),
     };
   }
 

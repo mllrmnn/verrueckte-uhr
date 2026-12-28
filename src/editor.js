@@ -15,7 +15,7 @@ const ICONS = {
 // Aufbau der Einstellungen: Karten → Reiter → Abschnitte. Ein Abschnitt enthält
 // Schlüssel von Einstellungen oder mit '#' beginnende feste Bausteine.
 const handTab = (name, title) => ({ title, sections: [
-  ['Zeiger', ['shape', 'smooth', 'length', 'width', 'tail', 'round', 'color']],
+  ['Zeiger', ['shape', 'smooth', ...(name === 'second' ? ['free'] : []), 'length', 'width', 'tail', 'round', 'color']],
   ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
   ['Spur', ['trail', 'dotSteps', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
   ['Markierung und Leuchten', ['markColor', 'dotStyle', 'dotSize', 'dotShift', 'glow', 'glowColor']],
@@ -85,6 +85,7 @@ const HINTS = {
   aheadOpacity: 'Deckkraft des noch kommenden Teils der Spur.',
   ink: 'Farbe für Legende und Digitalzeit.',
   autoSize: 'Ausgeschaltet gilt die feste Uhrgröße, unabhängig von der Größe der Karte.',
+  'second.free': 'Der Sekundenzeiger läuft in 60 Sekunden gleichmäßig im Kreis, statt von Zahl zu Zahl zu wandern.',
   size: 'Ändert Schrift, Punkte, Markierungen, Zeiger-, Spur- und Strichstärken gemeinsam. Lagen und Längen bleiben gleich.',
   margin: 'Freier Platz rund um die Uhr samt allem, was über das Zifferblatt hinausragt. Negativ vergrößert die Uhr in den Rand hinein.',
   faceRound: '100 ist rund, 0 quadratisch.',
