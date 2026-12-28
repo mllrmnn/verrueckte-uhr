@@ -321,8 +321,9 @@ function createClock(container) {
       const r = v.dotCustom ? v[name + '.dotSize'] : v.dotSize;
       // Feste Ringe: Stunde innen, Sekunde außen, auch wenn Nachbarn fehlen.
       const fixed = pile && v.dotRow === 'ringe';
-      const order = (fixed ? (inward ? [...HAND_NAMES].reverse() : HAND_NAMES) : names)
-        .filter(other => dotStyle(v, other) === style);
+      // Fest heißt auch: Wechselt ein Zeiger die Lage, bleiben die anderen, wo sie sind.
+      const order = fixed ? (inward ? [...HAND_NAMES].reverse() : HAND_NAMES)
+        : names.filter(other => dotStyle(v, other) === style);
       // Am Zifferblattrand weicht der ganze Stapel nach innen aus.
       const overflow = !pile || inward ? 0
         : Math.max(0, v.dotGap + 2 * v.dotSize + (order.length - 1) * step - room);
