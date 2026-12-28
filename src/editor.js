@@ -18,7 +18,7 @@ const handTab = (name, title) => ({ title, sections: [
   ['Zeiger', ['shape', 'smooth', 'length', 'width', 'tail', 'round', 'color']],
   ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
   ['Spur', ['trail', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
-  ['Markierung und Leuchten', ['markColor', 'dotSize', 'dotShift', 'glow', 'glowColor']],
+  ['Markierung und Leuchten', ['markColor', 'dotStyle', 'dotSize', 'dotShift', 'glow', 'glowColor']],
 ].map(([label, keys]) => [label, keys.map(key => name + '.' + key)]) });
 
 const tickKeys = prefix => ['Style', 'Width', 'Length', 'Round', 'Inset', 'Color'].map(key => prefix + key);
@@ -32,7 +32,7 @@ const LAYOUT = [
     { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive']]] },
     { title: 'Schrift', sections: [['Schrift', ['numberRadius', 'font', 'fontSize', 'fontWeight', 'num', 'active', 'onDisc']]] },
     { title: 'Markierung', sections: [
-      ['Punktlage', ['markStyle', 'dotRow']],
+      ['Punktlage', ['markStyle', 'dotRow', 'dotCustom']],
       ['Maße', ['markSize', 'markRound', 'markOffset', 'markWidth', 'dotGap', 'dotSize', 'dotSpace']],
     ] },
   ] },
@@ -73,7 +73,7 @@ const HINTS = {
   trimEnd: 'Lässt die Spur früher enden.',
   markColor: 'Farbe, mit der die aktuellen Zahlen dieses Zeigers markiert werden.',
   radiusOnDot: 'Legt die Spur auf den Kreis, auf dem der Punkt, die Scheibe oder der Ring dieses Zeigers liegt. Bei „hintereinander radial“ zählt der Platz eines einzelnen Punkts; mit „fester Ring je Zeiger“ passt es immer.',
-  dotSize: 'Ohne eigenen Wert beim Zeiger gilt der unter Zahlen → Markierung.',
+  dotCustom: 'Jeder Zeiger bekommt unter Zeiger eigene Punktlage, Punktgröße und Verschiebung.',
   dotShift: 'Verschiebt nur den Punkt dieses Zeigers: positiv weiter weg von der Zahl, negativ näher heran.',
   numberRadius: 'Durchmesser des Kreises, auf dem die Zahlen sitzen.',
   markStyle: 'Wie die Zahlen gekennzeichnet werden, zwischen denen ein Zeiger steht.',

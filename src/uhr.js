@@ -286,55 +286,61 @@ function createClock(container) {
     // Punkte unter der Zahl oder auf einem eigenen Punktkreis innerhalb/außerhalb des Zahlenkreises.
     dots({ x, y, angle, marks }, colors, n, names) {
       const layout = dotLayout(names);
-      // Nebeneinander: jeder Punkt braucht so viel Breite, wie er groß ist.
-      const width = layout.reduce((sum, dot) => sum + 2 * dot.r, v.dotSpace * (layout.length - 1));
-      let left = -width / 2;
-      layout.forEach(({ name, r, d }) => {
-        const fill = v[name + '.markColor'];
-        const shift = left + r;
-        left += 2 * r + v.dotSpace;
-        if (v.markStyle === 'unten') {
-          const cy = Math.min(y + d, CENTER + dotEdge() - r);
-          square(marks, x + shift, cy, r, v.markRound, { fill });
-          return;
+      // Nebeneinander steht jeweils, was dieselbe Punktlage hat.
+      for (const style of new Set(layout.map(dot => dot.style))) {
+        const group = layout.filter(dot => dot.style === style);
+        const width = group.reduce((sum, dot) => sum + 2 * dot.r, v.dotSpace * (group.length - 1));
+        let left = -width / 2;
+        for (const { name, r, d } of group) {
+          const fill = v[name + '.markColor'];
+          const shift = left + r;
+          left += 2 * r + v.dotSpace;
+          if (style === 'unten') {
+            const cy = Math.min(y + d, CENTER + dotEdge() - r);
+            square(marks, x + shift, cy, r, v.markRound, { fill });
+            continue;
+          }
+          const radius = v.numberRadius + (style === 'innen' ? -d : d);
+          disc(marks, angle + (stacked(style) ? 0 : shift / radius * 180 / Math.PI), radius, r, v.markRound, fill);
         }
-        const radius = v.numberRadius + (v.markStyle === 'innen' ? -d : d);
-        disc(marks, angle + (stacked() ? 0 : shift / radius * 180 / Math.PI), radius, r, v.markRound, fill);
-      });
+      }
     },
   };
 
   const dotEdge = () => v.ticks === '0' ? 188 : 178;
-  const stacked = () => v.markStyle !== 'unten' && (v.dotRow === 'radial' || v.dotRow === 'ringe');
+  const stacked = style => style !== 'unten' && (v.dotRow === 'radial' || v.dotRow === 'ringe');
 
-  // Größe und Abstand zum Zahlenkreis (`d`) der Punkte aller Zeiger in `names`.
-  // Die Plätze ergeben sich allein aus den allgemeinen Werten; eigene Größe und
-  // „Punkt verschieben“ eines Zeigers wirken deshalb nie auf die anderen.
+  // Lage, Größe und Abstand zum Zahlenkreis (`d`) der Punkte aller Zeiger in `names`.
+  // Die Plätze ergeben sich aus den allgemeinen Werten; eigene Größe und
+  // „Punkt verschieben“ (nur mit „Individuell“) wirken nie auf die anderen.
   function dotLayout(names) {
-    const inward = v.markStyle === 'innen';
-    // Feste Ringe: Stunde innen, Minute in der Mitte, Sekunde außen, auch wenn Nachbarn fehlen.
-    const fixed = stacked() && v.dotRow === 'ringe';
-    const order = fixed ? (inward ? [...HAND_NAMES].reverse() : HAND_NAMES) : names;
     const step = 2 * v.dotSize + v.dotSpace;
     const room = dotEdge() - v.numberRadius;
-    // Am Zifferblattrand weicht der ganze Stapel nach innen aus.
-    const overflow = !stacked() || inward ? 0
-      : Math.max(0, v.dotGap + 2 * v.dotSize + (order.length - 1) * step - room);
     return names.map(name => {
-      const r = v[name + '.dotSize'];
+      const style = dotStyle(v, name), inward = style === 'innen', pile = stacked(style);
+      const r = v.dotCustom ? v[name + '.dotSize'] : v.dotSize;
+      // Feste Ringe: Stunde innen, Sekunde außen, auch wenn Nachbarn fehlen.
+      const fixed = pile && v.dotRow === 'ringe';
+      const order = (fixed ? (inward ? [...HAND_NAMES].reverse() : HAND_NAMES) : names)
+        .filter(other => dotStyle(v, other) === style);
+      // Am Zifferblattrand weicht der ganze Stapel nach innen aus.
+      const overflow = !pile || inward ? 0
+        : Math.max(0, v.dotGap + 2 * v.dotSize + (order.length - 1) * step - room);
       // Der Abstand zählt nebeneinander bis zum Punktrand, gestapelt bis zum festen Platz.
-      let d = (stacked() ? v.dotSize + order.indexOf(name) * step - overflow : r) + v.dotGap + v[name + '.dotShift'];
-      if (!inward && v.markStyle !== 'unten') d = Math.min(d, room - r);
-      return { name, r, d };
+      let d = (pile ? v.dotSize + order.indexOf(name) * step - overflow : r) + v.dotGap
+        + (v.dotCustom ? v[name + '.dotShift'] : 0);
+      if (!inward && style !== 'unten') d = Math.min(d, room - r);
+      return { name, style, r, d };
     });
   }
 
   // Die Spur liegt auf ihrem eigenen Kreis oder auf dem der Markierung.
   function trailRadius(name) {
-    if (!v[name + '.radiusOnDot'] || v.markStyle === 'unten') return v[name + '.radius'];
+    if (!v[name + '.radiusOnDot']) return v[name + '.radius'];
     if (v.markStyle === 'disc' || v.markStyle === 'ring') return v.numberRadius + v.markOffset;
-    const [{ d }] = dotLayout([name]);
-    return v.numberRadius + (v.markStyle === 'innen' ? -d : d);
+    const [{ style, d }] = dotLayout([name]);
+    if (style === 'unten') return v[name + '.radius'];
+    return v.numberRadius + (style === 'innen' ? -d : d);
   }
 
   function paintMark(node, names, n) {

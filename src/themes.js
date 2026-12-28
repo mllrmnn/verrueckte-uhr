@@ -37,7 +37,11 @@ const check = (key, label, extra = {}) => ({ key, label, type: 'check', ...extra
 
 const isDots = v => !['disc', 'ring'].includes(v.markStyle);
 const behindNumber = v => v.markStyle === 'disc' && Math.abs(v.markOffset) < v.markSize;
-const onCircle = v => v.markStyle === 'innen' || v.markStyle === 'aussen';
+// Wo die Punkte eines Zeigers liegen; mit „Individuell“ darf jeder Zeiger abweichen.
+const dotStyle = (v, name) => (v.dotCustom && v[name + '.dotStyle']) || v.markStyle;
+const circleStyle = style => style === 'innen' || style === 'aussen';
+const anyOnCircle = v => isDots(v) && ['hour', 'minute', 'second'].some(name => circleStyle(dotStyle(v, name)));
+const customDots = v => isDots(v) && v.dotCustom;
 
 function handGroup(name, title) {
   const k = key => name + '.' + key;
@@ -50,8 +54,11 @@ function handGroup(name, title) {
     colorField(k('trailColor'), 'Farbe Spur vergangen', { inherit: k('color'), show: hasTrail }),
     colorField(k('aheadColor'), 'Farbe Spur kommend', { inherit: k('color'), show: hasTrail }),
     colorField(k('markColor'), 'Farbe Markierung', { inherit: k('color') }),
-    range(k('dotSize'), 'Punktgröße', 1, 10, { step: 0.5, inherit: 'dotSize', show: isDots }),
-    range(k('dotShift'), 'Punkt verschieben', -40, 60, { show: isDots }),
+    select(k('dotStyle'), 'Punktlage', [
+      ['', 'wie allgemein'], ['innen', 'radial innen'], ['aussen', 'radial außen'], ['unten', 'unter der Zahl'],
+    ], { show: customDots }),
+    range(k('dotSize'), 'Punktgröße', 1, 10, { step: 0.5, inherit: 'dotSize', show: customDots }),
+    range(k('dotShift'), 'Punkt verschieben', -40, 60, { show: customDots }),
     colorField(k('glowColor'), 'Farbe Leuchten', { inherit: k('color'), show: v => v[k('glow')] > 0 }),
     check(k('smooth'), 'Gleiten'),
     select(k('shape'), 'Zeigerform', [['line', 'Strich'], ['dot', 'Punkt'], ['none', 'keiner']]),
@@ -65,9 +72,9 @@ function handGroup(name, title) {
     range(k('tipRing'), 'Scheibe: als Ring', 0, 10, { step: 0.5, show: hasTip }),
     colorField(k('tipColor'), 'Scheibe: Farbe', { inherit: k('color'), show: hasTip }),
     select(k('trail'), 'Spur', [['arc', 'Linie'], ['dots', 'Punkte'], ['none', 'keine']]),
-    check(k('radiusOnDot'), 'Spur auf Punktkreis', { show: v => hasTrail(v) && v.markStyle !== 'unten' }),
+    check(k('radiusOnDot'), 'Spur auf Punktkreis', { show: v => hasTrail(v) && !(isDots(v) && dotStyle(v, name) === 'unten') }),
     range(k('radius'), 'Spur-Durchmesser', 40, 150,
-      { show: v => hasTrail(v) && (!v[k('radiusOnDot')] || v.markStyle === 'unten'), times: 2 }),
+      { show: v => hasTrail(v) && (!v[k('radiusOnDot')] || (isDots(v) && dotStyle(v, name) === 'unten')), times: 2 }),
     range(k('trailWidth'), 'Spur-Stärke', 0.5, 16, { step: 0.5, show: hasTrail }),
     range(k('spacing'), 'Punktabstand (Grad)', 4, 30, { show: v => v[k('trail')] === 'dots' }),
     range(k('trailRound'), 'Spur-Abrundung', 0, 100, { show: hasTrail }),
@@ -127,8 +134,9 @@ const GROUPS = [
     range('markOffset', 'Radialer Abstand', -60, 40, { show: v => !isDots(v) }),
     range('markWidth', 'Ringstärke', 1, 10, { step: 0.5, show: v => v.markStyle === 'ring' }),
     select('dotRow', 'Punktreihe', [
-      ['bogen', 'nebeneinander im Bogen'], ['radial', 'hintereinander radial'], ['ringe', 'radial, fester Ring je Zeiger'],
-    ], { show: onCircle }),
+      ['bogen', 'nebeneinander im Bogen'], ['radial', 'hintereinander radial'], ['ringe', 'radial, feste Ringe'],
+    ], { show: anyOnCircle }),
+    check('dotCustom', 'Individuell', { show: isDots }),
     range('dotGap', 'Abstand zur Zahl', 0, 60, { show: isDots }),
     range('dotSize', 'Punktgröße', 1, 10, { step: 0.5, show: isDots }),
     range('dotSpace', 'Abstand der Punkte', 0, 20, { step: 0.5, show: isDots }),
@@ -163,6 +171,8 @@ const BASE = {
   fontWeight: '700', markStyle: 'disc', markSize: 21, markWidth: 4, dotRow: 'bogen', dotGap: 15, dotSize: 4,
   rimWidth: 0, ticks: '0', tickStyle: 'line', tickWidth: 4, tickLength: 10, hubSize: 6,
   'hour.smooth': true, 'minute.smooth': true, 'second.smooth': false,
+  dotCustom: false,
+  'hour.dotStyle': '', 'minute.dotStyle': '', 'second.dotStyle': '',
   'hour.dotShift': 0, 'minute.dotShift': 0, 'second.dotShift': 0,
   onDisc: '#ffffff', markOffset: 0, markRound: 100, dotSpace: 3,
   faceRound: 100, tickRound: 0, tickInset: 0,
