@@ -977,7 +977,7 @@ const SWITCHES = {
   fixTwelve: '12 fest oben', onlyActive: 'Nur aktive Zahlen', dark: 'Dunkel',
   digital: 'Digitalzeit', legend: 'Legende', transparent: 'Transparenter Hintergrund',
 };
-const CARD_ONLY = new Set(['legend', 'transparent']);
+const CARD_ONLY = new Set(['transparent']);
 
 const BLOCKS = {
   themes: '<div class="chips" id="themes" aria-label="Theme"></div>',

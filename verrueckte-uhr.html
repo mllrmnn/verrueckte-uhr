@@ -993,7 +993,7 @@ const SWITCHES = {
   fixTwelve: '12 fest oben', onlyActive: 'Nur aktive Zahlen', dark: 'Dunkel',
   digital: 'Digitalzeit', legend: 'Legende', transparent: 'Transparenter Hintergrund',
 };
-const CARD_ONLY = new Set(['legend', 'transparent']);
+const CARD_ONLY = new Set(['transparent']);
 
 const BLOCKS = {
   themes: '<div class="chips" id="themes" aria-label="Theme"></div>',
@@ -1673,7 +1673,7 @@ function loadState() {
   return normalizeState({
     theme, themes, values, fixTwelve,
     slots: validSlots(saved) ? saved : shuffledSlots(fixTwelve),
-    onlyActive: read('onlyActive'), dark: read('dark'), digital: read('digital'), legend: true,
+    onlyActive: read('onlyActive'), dark: read('dark'), digital: read('digital'), legend: read('legend') ?? true,
   });
 }
 
@@ -1686,7 +1686,7 @@ function saveState(state) {
   write('eigene-themes', state.themes);
   for (const id of [...Object.keys(BUILT_IN), ...storedThemes]) write('werte.' + id, state.values[id] || {});
   write('anordnung', state.slots);
-  for (const key of ['theme', 'fixTwelve', 'onlyActive', 'dark', 'digital']) write(key, state[key]);
+  for (const key of ['theme', 'fixTwelve', 'onlyActive', 'dark', 'digital', 'legend']) write(key, state[key]);
 }
 
 const designer = document.querySelector('verrueckte-uhr-designer');
