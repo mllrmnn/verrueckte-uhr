@@ -47,19 +47,6 @@ function saveState(state) {
 
 const designer = document.querySelector('verrueckte-uhr-designer');
 
-// Die Seite übernimmt die Farben des Themes.
-function paintPage(state) {
-  const v = resolveValues(state);
-  for (const [name, value] of Object.entries({ '--ui-ink': v.ink, '--ui-bg': v.face, '--ui-border': v.muted, '--ui-page': v.bg })) {
-    document.body.style.setProperty(name, value);
-  }
-  document.body.style.background = v.bg;
-}
-
-designer.addEventListener('state-changed', event => {
-  saveState(event.detail);
-  paintPage(event.detail);
-});
+designer.addEventListener('state-changed', event => saveState(event.detail));
 designer.state = loadState();
 saveState(designer.state);
-paintPage(designer.state);

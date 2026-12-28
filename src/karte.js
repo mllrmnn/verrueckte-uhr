@@ -64,12 +64,14 @@ class CrazyClockCardEditor extends HTMLElement {
     root.innerHTML = `<style>
       verrueckte-uhr-designer {
         --ui-ink: var(--primary-text-color, #212121);
-        --ui-bg: var(--card-background-color, #fff);
+        --ui-muted: var(--secondary-text-color, #727272);
+        --ui-surface: var(--secondary-background-color, #f0f0f0);
         --ui-border: var(--divider-color, #ccc);
-        --ui-page: var(--mdc-theme-surface, var(--card-background-color, #fff));
+        --ui-page: var(--card-background-color, #fff);
       }
     </style>`;
     this.designer = document.createElement('verrueckte-uhr-designer');
+    this.designer.setAttribute('embedded', '');
     root.append(this.designer);
     this.designer.addEventListener('state-changed', event => this.save(event.detail));
   }

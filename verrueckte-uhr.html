@@ -6,7 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Die verrückte Uhr</title>
 <style>
-  body { margin: 0; min-height: 100vh; padding: 16px; box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 16px; box-sizing: border-box;
+    background: #1a2232; color-scheme: dark;
+  }
 </style>
 </head>
 <body>
@@ -792,112 +795,238 @@ function createClock(container) {
 // Uhr samt allen Einstellungen. Die HTML-Seite zeigt ihn als ganze Seite,
 // Home Assistant als Editor der Karte. Gespeichert wird außen: jede Änderung
 // wird als Ereignis `state-changed` gemeldet.
+
+const ICONS = {
+  theme: '<path d="M12 3a9 9 0 1 0 0 18c1.7 0 2-1 1.5-2s0-2.500 2-2.500H18a3 3 0 0 0 3-3C21 7 17 3 12 3z"/><circle cx="7.500" cy="11" r="1"/><circle cx="11" cy="7.500" r="1"/><circle cx="16" cy="9" r="1"/>',
+  numbers: '<path d="M4 8l3-2v12M12 8c0-3 6-3 6 0 0 2-6 6-6 10h7"/>',
+  hands: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/>',
+  face: '<circle cx="12" cy="12" r="9"/><path d="M12 3v3M21 12h-3M12 21v-3M3 12h3"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
+  time: '<path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9"/>',
+};
+
+// Aufbau der Einstellungen: Karten → Reiter → Abschnitte. Ein Abschnitt enthält
+// Schlüssel von Einstellungen oder mit '#' beginnende feste Bausteine.
+const handTab = (name, title) => ({ title, sections: [
+  ['Zeiger', ['shape', 'smooth', 'length', 'width', 'tail', 'round', 'color']],
+  ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
+  ['Spur', ['trail', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
+  ['Markierung und Leuchten', ['markColor', 'glow', 'glowColor']],
+].map(([label, keys]) => [label, keys.map(key => name + '.' + key)]) });
+
+const tickKeys = prefix => ['Style', 'Width', 'Length', 'Round', 'Inset', 'Color'].map(key => prefix + key);
+
+const LAYOUT = [
+  { id: 'theme', title: 'Theme', sub: 'Vorlage wählen, speichern und übertragen', tabs: [
+    { title: 'Vorlagen', sections: [['Theme', ['#themes']], ['Eigenes Theme', ['#own']]] },
+    { title: 'Export und Import', sections: [['Übertragen', ['#transfer']]] },
+  ] },
+  { id: 'numbers', title: 'Zahlen', sub: 'Anordnung, Schrift und Markierung', tabs: [
+    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive']]] },
+    { title: 'Schrift', sections: [['Schrift', ['numberRadius', 'font', 'fontSize', 'fontWeight', 'num', 'active', 'onDisc']]] },
+    { title: 'Markierung', sections: [
+      ['Punktlage', ['markStyle', 'dotRow']],
+      ['Maße', ['markSize', 'markRound', 'markOffset', 'markWidth', 'dotGap', 'dotSize', 'dotSpace']],
+    ] },
+  ] },
+  { id: 'hands', title: 'Zeiger', sub: 'Stunde, Minute, Sekunde und ihre Spuren', tabs: [
+    handTab('hour', 'Stunde'), handTab('minute', 'Minute'), handTab('second', 'Sekunde'),
+    { title: 'Allgemein', sections: [['Deckkraft der Spuren', ['doneOpacity', 'aheadOpacity']]] },
+  ] },
+  { id: 'face', title: 'Zifferblatt', sub: 'Blatt, Striche und Farben', tabs: [
+    { title: 'Blatt', sections: [
+      ['Form und Rand', ['faceRound', 'rimWidth', 'rimColor']],
+      ['Mittelpunkt', ['hubSize', 'hubRound', 'hubColor']],
+    ] },
+    { title: 'Striche', sections: [
+      ['Anzahl', ['ticks']], ['Große Striche', tickKeys('tick')], ['Kleine Striche', tickKeys('minor')],
+    ] },
+    { title: 'Farben', sections: [['Farben', ['#dark', 'bg', 'face', 'ink', 'muted']]] },
+  ] },
+  { id: 'card', title: 'Anzeige', sub: 'Zusätze rund um die Uhr', tabs: [
+    { title: 'Anzeige', sections: [['Zusätze', ['#digital', '#legend', '#transparent']]] },
+  ] },
+  { id: 'time', title: 'Testzeit', sub: 'Uhrzeit und Tempo zum Ausprobieren', tabs: [
+    { title: 'Testzeit', sections: [['Uhrzeit', ['#time']], ['Tempo', ['#speed']]] },
+  ] },
+];
+
+// Erklärungen hinter dem ⓘ; Zeiger-Einstellungen ohne den Vorsatz "hour." usw.
+const HINTS = {
+  smooth: 'An: Der Zeiger läuft gleichmäßig. Aus: Er springt erst zur vollen Sekunde, Minute oder Stunde.',
+  shape: 'Strich, nur ein Punkt oder gar kein Zeiger.',
+  tail: 'Wie weit der Zeiger hinter die Mitte hinausragt.',
+  round: '0 ist eckig, 100 ganz rund.',
+  tip: 'Scheibe auf dem Zeiger, wie bei der Bahnhofsuhr. 0 schaltet sie aus.',
+  tipOffset: 'Abstand der Scheibe von der Zeigerspitze.',
+  tipRing: '0 ist eine volle Scheibe, sonst die Stärke des Rings.',
+  trail: 'Zeigt den Weg von der letzten zur nächsten Zahl.',
+  radius: 'Durchmesser des Kreises, auf dem die Spur liegt.',
+  trimStart: 'Lässt die Spur später beginnen.',
+  trimEnd: 'Lässt die Spur früher enden.',
+  markColor: 'Farbe, mit der die aktuellen Zahlen dieses Zeigers markiert werden.',
+  numberRadius: 'Durchmesser des Kreises, auf dem die Zahlen sitzen.',
+  markStyle: 'Wie die Zahlen gekennzeichnet werden, zwischen denen ein Zeiger steht.',
+  dotRow: 'Wie die Punkte angeordnet sind, wenn mehrere Zeiger dieselbe Zahl markieren.',
+  markOffset: 'Schiebt Scheibe oder Ring nach innen oder außen.',
+  doneOpacity: 'Deckkraft des schon zurückgelegten Teils der Spur.',
+  aheadOpacity: 'Deckkraft des noch kommenden Teils der Spur.',
+  ink: 'Farbe für Legende und Digitalzeit.',
+  faceRound: '100 ist rund, 0 quadratisch.',
+  '#fixTwelve': 'Die 12 bleibt oben, auch beim Mischen.',
+  '#onlyActive': 'Zeigt nur die Zahlen, zwischen denen gerade ein Zeiger steht.',
+  '#dark': 'Dunkle Farben, falls das Theme welche mitbringt. Farben werden für Hell und Dunkel getrennt gemerkt.',
+  '#transparent': 'Die Karte ohne eigenen Hintergrund.',
+};
+
+const SWITCHES = {
+  fixTwelve: '12 fest oben', onlyActive: 'Nur aktive Zahlen', dark: 'Dunkel',
+  digital: 'Digitalzeit', legend: 'Legende', transparent: 'Transparenter Hintergrund',
+};
+const CARD_ONLY = new Set(['legend', 'transparent']);
+
+const BLOCKS = {
+  themes: '<div class="chips" id="themes" aria-label="Theme"></div>',
+  own: `<div class="line"><input type="text" id="themeName" placeholder="Name für eigenes Theme" maxlength="30" aria-label="Name für eigenes Theme">
+    <button type="button" id="saveTheme">Speichern</button></div>
+    <div class="line"><button type="button" id="resetAll">Theme zurücksetzen</button>
+    <button type="button" id="deleteTheme">Eigenes Theme löschen</button></div>`,
+  transfer: `<div class="line"><button type="button" id="exportFile">Als Datei speichern</button>
+    <button type="button" id="importFile">Datei laden</button>
+    <input type="file" id="importInput" accept=".json,application/json" hidden></div>
+    <textarea id="exportText" aria-label="Export als Text" placeholder="Zum Übertragen: Text erzeugen und kopieren, oder einen Export hier einfügen."></textarea>
+    <div class="line"><button type="button" id="copyText">Text erzeugen und kopieren</button>
+    <button type="button" id="applyText">Text übernehmen</button></div>
+    <div id="fileStatus" aria-live="polite"></div>`,
+  arrange: `<div class="line"><button type="button" id="shuffle">Neu mischen</button>
+    <button type="button" id="normal">Normale Uhr</button>
+    <button type="button" id="edit" aria-pressed="false">Zahlen ziehen</button></div>`,
+  time: ['hour:Stunde:11', 'minute:Minute:59', 'second:Sekunde:59'].map(entry => {
+    const [name, label, max] = entry.split(':');
+    return `<div class="timerow"><span>${label}</span><input type="range" id="${name}Slider" min="0" max="${max}" aria-label="${label}"><output></output></div>`;
+  }).join(''),
+  speed: `<div class="segment">${[[1, 'Echtzeit'], [0, 'Pause'], [60, '60×'], [600, '600×']]
+    .map(([speed, label]) => `<button type="button" data-speed="${speed}" aria-pressed="${speed === 1}">${label}</button>`).join('')}</div>`,
+};
+
 const DESIGNER_CSS = `
-  :host { display: block; container-type: inline-size; color: var(--ui-ink); font-family: system-ui, sans-serif; }
+  :host {
+    display: block; container-type: inline-size; font-family: system-ui, sans-serif; font-size: 14px;
+    color: var(--ui-ink, #e6e9ee); --accent: var(--ui-accent, #22b455);
+    --surface: var(--ui-surface, #253044); --line: var(--ui-border, #3a465c); --soft: var(--ui-muted, #97a3b6);
+  }
   [hidden] { display: none !important; }
   /* Die eigenständige Seite zeigt keine Optionen, die nur die Karte betreffen. */
   :host([standalone]) .card-only { display: none; }
-  .wrap { display: flex; flex-direction: column; align-items: center; gap: 24px; }
+  .wrap { display: flex; flex-direction: column; align-items: center; gap: 20px; }
   .stage {
-    position: sticky; top: 0; z-index: 1; background: var(--ui-page); padding: 4px 0 8px;
-    display: flex; flex-direction: column; align-items: center; width: min(100%, 560px);
+    position: sticky; top: 0; z-index: 1; box-sizing: border-box; padding: 12px; border-radius: 14px;
+    display: flex; flex-direction: column; align-items: center; width: min(100%, 520px);
   }
-  .stage .uhr svg { width: min(100%, 45vh); }
-  .panel { display: flex; flex-direction: column; gap: 12px; width: min(100%, 460px); }
-  /* Breit: Einstellungen neben der Uhr, die Uhr bleibt beim Scrollen stehen. */
+  .stage .uhr svg { width: min(100%, 38vh); }
+  .panel { display: flex; flex-direction: column; gap: 10px; width: min(100%, 520px); min-width: 0; }
+  /* Breit: Einstellungen links, die Uhr rechts daneben bleibt beim Scrollen stehen. */
   @container (min-width: 820px) {
     .wrap { flex-direction: row; align-items: flex-start; justify-content: center; }
-    .stage { top: 16px; flex: 1 1 0; min-width: 0; max-width: 760px; width: auto; }
-    .stage .uhr svg { width: min(100%, 82vh); }
-    .panel { flex: 0 0 420px; }
+    .stage { order: 2; top: 16px; flex: 1 1 0; min-width: 0; max-width: 760px; width: auto; }
+    .stage .uhr svg { width: min(100%, 80vh); }
+    .panel { flex: 0 0 440px; }
   }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
-  .row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-  button, select, input[type="text"], textarea {
-    font: inherit; padding: 6px 12px; border-radius: 8px;
-    border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-ink);
-  }
-  textarea { width: 100%; box-sizing: border-box; min-height: 90px; font: 12px Consolas, monospace; }
-  button { cursor: pointer; }
-  button[aria-pressed="true"] { background: var(--ui-ink); color: var(--ui-bg); border-color: var(--ui-ink); }
-  details { border: 1px solid var(--ui-border); border-radius: 8px; padding: 8px 12px; }
-  summary { cursor: pointer; font-weight: 600; }
-  details[open] summary { margin-bottom: 8px; }
-  details button { margin-top: 8px; font-size: .85rem; }
-  .fields { display: grid; grid-template-columns: 12em minmax(0, 1fr) 3.5ch; gap: 6px 10px; align-items: center; }
-  .fields label { display: contents; }
-  .fields select { padding: 4px; min-width: 0; }
-  .fields input[type="range"] { min-width: 0; }
-  .fields input[type="checkbox"] { justify-self: start; }
-  .fields input[type="color"] { width: 48px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; }
-  .fields output { text-align: right; font-variant-numeric: tabular-nums; }
-  @container (max-width: 420px) { .fields { grid-template-columns: 8em minmax(0, 1fr) 3.5ch; } }
-`;
 
-const DESIGNER_HTML = `
-  <div class="wrap">
-    <div class="stage"></div>
-    <div class="panel">
-      <div class="row" id="themes" aria-label="Theme"></div>
-      <div class="row">
-        <label id="darkLabel"><input type="checkbox" id="dark"> Dunkel</label>
-        <button type="button" id="deleteTheme">Eigenes Theme löschen</button>
-      </div>
-      <div class="row">
-        <button type="button" id="shuffle">Neu mischen</button>
-        <button type="button" id="normal">Normale Uhr</button>
-        <button type="button" id="edit" aria-pressed="false">Zahlen anordnen</button>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="fixTwelve"> 12 fest oben</label>
-        <label><input type="checkbox" id="onlyActive"> Nur aktive Zahlen</label>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="digital"> Digitalzeit</label>
-        <label class="card-only"><input type="checkbox" id="legend"> Legende</label>
-        <label class="card-only"><input type="checkbox" id="transparent"> Transparenter Hintergrund</label>
-      </div>
-      <div id="settings"></div>
-      <div class="row">
-        <input type="text" id="themeName" placeholder="Name für eigenes Theme" maxlength="30" aria-label="Name für eigenes Theme">
-        <button type="button" id="saveTheme">Als eigenes Theme speichern</button>
-      </div>
-      <div class="row">
-        <button type="button" id="resetAll">Theme zurücksetzen</button>
-      </div>
-      <details>
-        <summary>Export und Import</summary>
-        <div class="row">
-          <button type="button" id="exportFile">Als Datei speichern</button>
-          <button type="button" id="importFile">Datei laden</button>
-          <input type="file" id="importInput" accept=".json,application/json" hidden>
-        </div>
-        <p><textarea id="exportText" aria-label="Export als Text" placeholder="Zum Übertragen: Text erzeugen und kopieren, oder einen Export hier einfügen."></textarea></p>
-        <div class="row">
-          <button type="button" id="copyText">Text erzeugen und kopieren</button>
-          <button type="button" id="applyText">Text übernehmen</button>
-        </div>
-      </details>
-      <div class="row" id="fileStatus" aria-live="polite"></div>
-      <div class="fields" aria-label="Testzeit einstellen">
-        <label><span>Stunde</span><input type="range" id="hourSlider" min="0" max="11"><output></output></label>
-        <label><span>Minute</span><input type="range" id="minuteSlider" min="0" max="59"><output></output></label>
-        <label><span>Sekunde</span><input type="range" id="secondSlider" min="0" max="59"><output></output></label>
-      </div>
-      <div class="row" aria-label="Testmodus">
-        <button type="button" data-speed="1" aria-pressed="true">Echtzeit</button>
-        <button type="button" data-speed="0" aria-pressed="false">Pause</button>
-        <button type="button" data-speed="60" aria-pressed="false">60×</button>
-        <button type="button" data-speed="600" aria-pressed="false">600×</button>
-      </div>
-    </div>
-  </div>`;
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button {
+    cursor: pointer; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface);
+  }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  select, input[type="text"], input[type="number"], input[type="search"], textarea {
+    box-sizing: border-box; width: 100%; min-width: 0; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid transparent; background: var(--surface);
+  }
+  select option { background: var(--surface); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  textarea { min-height: 90px; resize: vertical; font: 12px Consolas, monospace; }
+
+  .card { border: 1px solid var(--line); border-radius: 12px; }
+  .head {
+    display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; text-align: left;
+    background: none; border: 0; border-radius: 12px;
+  }
+  .icon {
+    display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 8px;
+    background: var(--surface); color: var(--accent);
+  }
+  .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .titles { flex: 1; min-width: 0; }
+  .titles b { display: block; text-transform: uppercase; letter-spacing: .03em; }
+  .titles small { display: block; color: var(--soft); }
+  .chevron { width: 8px; height: 8px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-right: 4px; }
+  .card.open .chevron { transform: rotate(225deg); }
+  .body { display: none; padding: 0 12px 12px; }
+  .card.open .body { display: block; }
+
+  .tabs, .segment { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin-bottom: 4px; border-radius: 10px; background: var(--surface); }
+  .tabs button, .segment button {
+    flex: 1; border: 0; background: none; font-weight: 600; font-size: 12px; text-transform: uppercase;
+    letter-spacing: .03em; color: var(--soft); white-space: nowrap;
+  }
+  .tabs button[aria-pressed="true"], .segment button[aria-pressed="true"] { background: var(--ui-page, #1a2232); color: var(--accent); }
+  .badge { display: inline-block; min-width: 1.5em; margin-left: 6px; border-radius: 9px; background: var(--line); color: var(--accent); }
+
+  h4 {
+    margin: 14px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line);
+    font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--soft);
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 10px; align-items: end; }
+  .cell { min-width: 0; }
+  .wide { grid-column: 1 / -1; }
+  .caption { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; font-size: 12px; color: var(--soft); }
+  .info {
+    flex: none; width: 15px; height: 15px; padding: 0; border-radius: 50%; border: 1px solid currentColor;
+    background: none; font: italic 10px/1 Georgia, serif;
+  }
+  .hint { margin: 4px 0 0; font-size: 12px; color: var(--soft); }
+  .rangebox { display: grid; grid-template-columns: minmax(0, 1fr) 62px; gap: 6px; align-items: center; }
+  .rangebox input[type="number"] { padding: 6px; }
+  input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); }
+  input[type="color"] {
+    width: 100%; height: 36px; box-sizing: border-box; padding: 4px; border: 0; border-radius: 8px;
+    background: var(--surface); cursor: pointer;
+  }
+  .switchcell { align-self: center; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .switchcell label { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 20px); cursor: pointer; }
+  .switchcell .hint { flex-basis: 100%; }
+  input[role="switch"] {
+    appearance: none; position: relative; flex: none; width: 36px; height: 20px; margin: 0;
+    border-radius: 10px; background: var(--line); cursor: pointer;
+  }
+  input[role="switch"]::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%;
+    background: #fff; transition: left .15s;
+  }
+  input[role="switch"]:checked { background: var(--accent); }
+  input[role="switch"]:checked::after { left: 19px; }
+
+  .chips, .line { display: flex; flex-wrap: wrap; gap: 8px; }
+  .line { margin-bottom: 8px; align-items: center; }
+  .line input[type="text"] { flex: 1; width: auto; }
+  textarea { margin-bottom: 8px; }
+  .timerow { display: grid; grid-template-columns: 5em minmax(0, 1fr) 2.5ch; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .reset { margin-top: 14px; font-size: 12px; }
+
+  .panel.searching .tabs, .panel.searching .reset { display: none; }
+  .panel.searching .body { display: block; }
+  .panel.searching .page { display: block !important; }
+  .miss { display: none !important; }
+`;
 
 class CrazyClockDesigner extends HTMLElement {
   constructor() {
     super();
     const root = this.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${CLOCK_CSS}${DESIGNER_CSS}</style>${DESIGNER_HTML}`;
+    root.innerHTML = `<style>${CLOCK_CSS}${DESIGNER_CSS}</style>
+      <div class="wrap"><div class="stage"></div>
+        <div class="panel"><input type="search" id="search" placeholder="Einstellungen suchen" aria-label="Einstellungen suchen"></div>
+      </div>`;
     this.$ = id => root.getElementById(id);
     this.controls = new Map();
     this.confirmDelete = false;
@@ -906,12 +1035,15 @@ class CrazyClockDesigner extends HTMLElement {
     this.clock.now = () => this.currentTime();
     this.clock.onRender = now => this.syncSliders(now);
     this.clock.onSlots = slots => this.change({ slots });
-    this.buildControls();
+    this.stage = root.querySelector('.stage');
+    this.panel = root.querySelector('.panel');
+    this.tabs = [];
+    this.buildPanel();
     this.bind();
   }
 
   connectedCallback() {
-    if (this._state) this.clock.start();
+    if (this._state) this.updateStage();
   }
 
   disconnectedCallback() {
@@ -925,7 +1057,17 @@ class CrazyClockDesigner extends HTMLElement {
   set state(next) {
     this._state = normalizeState(next);
     this.refresh();
-    if (this.isConnected) this.clock.start();
+    if (this.isConnected) this.updateStage();
+  }
+
+  // Als Karteneditor (`embedded`) zeigt Home Assistant selbst eine Vorschau. Die eigene
+  // Uhr erscheint dann nur, wo man sie braucht: beim Ziehen der Zahlen und bei der Testzeit.
+  updateStage() {
+    const needed = !this.hasAttribute('embedded') || this.clock.editing ||
+      this.shadowRoot.querySelector('[data-card="time"]').classList.contains('open');
+    this.stage.hidden = !needed;
+    if (needed) this.clock.start();
+    else this.clock.stop();
   }
 
   // Übernimmt Änderungen, zeichnet neu und meldet den neuen Zustand.
@@ -943,60 +1085,223 @@ class CrazyClockDesigner extends HTMLElement {
     const state = this._state;
     this.clock.update(state);
     this.clock.render();
+    this.stage.style.background = this.clock.values.bg;
+    this.stage.style.color = this.clock.values.ink;
     this.syncControls();
     this.buildThemeButtons();
-    for (const id of ['dark', 'fixTwelve', 'onlyActive', 'digital', 'legend', 'transparent']) this.$(id).checked = state[id];
-    this.$('darkLabel').hidden = !themeOf(state, state.theme).darkColors;
+    for (const id of Object.keys(SWITCHES)) this.$(id).checked = state[id];
+    this.$('dark').closest('.cell').hidden = !themeOf(state, state.theme).darkColors;
     this.$('deleteTheme').hidden = !state.themes[state.theme];
+    this.syncSections();
+    this.search();
   }
 
-  buildControls() {
-    for (const group of GROUPS) {
-      const details = document.createElement('details');
-      details.innerHTML = '<summary></summary><div class="fields"></div><button type="button">Gruppe zurücksetzen</button>';
-      details.querySelector('summary').textContent = group.title;
-      for (const field of group.fields) {
-        const label = document.createElement('label');
-        const caption = document.createElement('span');
-        caption.textContent = field.label;
-        const input = document.createElement(field.type === 'select' ? 'select' : 'input');
-        const output = document.createElement('output');
-        input.id = 'set-' + field.key;
-        if (field.type === 'select') {
-          for (const [value, text] of field.options) input.add(new Option(text, value));
-        } else {
-          input.type = field.type === 'check' ? 'checkbox' : field.type;
-        }
-        if (field.type === 'range') {
-          Object.assign(input, { min: field.min, max: field.max, step: field.step || 1 });
-        }
-        input.addEventListener('input', () => {
-          const value = field.type === 'range' ? Number(input.value)
-            : field.type === 'check' ? input.checked : input.value;
-          this.setOverrides({ ...overridesOf(this._state), [storeKey(this._state, field.key)]: value });
-        });
-        label.append(caption, input, output);
-        details.querySelector('.fields').append(label);
-        this.controls.set(field.key, { field, label, input, output });
-      }
-      details.querySelector('button').onclick = () => {
-        const overrides = { ...overridesOf(this._state) };
-        for (const { key } of group.fields) delete overrides[storeKey(this._state, key)];
-        this.setOverrides(overrides);
+  buildPanel() {
+    const node = (tag, className, parent) => {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      parent?.append(element);
+      return element;
+    };
+    const fields = new Map(FIELDS.map(field => [field.key, field]));
+    const listed = new Set(LAYOUT.flatMap(c => c.tabs.flatMap(t => t.sections.flatMap(([, keys]) => keys))));
+    // Neue Einstellungen ohne Platz im Aufbau landen nicht im Nichts.
+    const rest = FIELDS.map(f => f.key).filter(key => !listed.has(key));
+    const cards = rest.length
+      ? [...LAYOUT, { id: 'face', title: 'Weitere', sub: 'Noch nicht einsortiert', tabs: [{ title: 'Weitere', sections: [['Weitere', rest]] }] }]
+      : LAYOUT;
+
+    for (const config of cards) {
+      const card = node('section', 'card', this.panel);
+      card.dataset.card = config.id;
+      const head = node('button', 'head', card);
+      head.type = 'button';
+      head.setAttribute('aria-expanded', 'false');
+      head.innerHTML = `<span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[config.id]}</svg></span>
+        <span class="titles"><b>${config.title}</b><small>${config.sub}</small></span><span class="chevron"></span>`;
+      head.onclick = () => {
+        head.setAttribute('aria-expanded', card.classList.toggle('open'));
+        this.updateStage();
       };
-      this.$('settings').append(details);
+      const body = node('div', 'body', card);
+      const bar = node('div', 'tabs', body);
+      bar.hidden = config.tabs.length < 2;
+      const pages = [];
+      config.tabs.forEach((tab, index) => {
+        const button = node('button', '', bar);
+        button.type = 'button';
+        button.textContent = tab.title;
+        const badge = node('span', 'badge', button);
+        const page = node('div', 'page', body);
+        page.hidden = index > 0;
+        button.setAttribute('aria-pressed', index === 0);
+        button.onclick = () => {
+          pages.forEach((p, i) => p.hidden = i !== index);
+          bar.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', i === index));
+        };
+        pages.push(page);
+        const keys = [];
+        for (const [label, entries] of tab.sections) {
+          const section = node('div', 'section', page);
+          node('h4', '', section).textContent = label;
+          const grid = node('div', 'grid', section);
+          for (const entry of entries) {
+            if (entry.startsWith('#')) this.buildBlock(entry.slice(1), grid, node);
+            else {
+              this.buildField(fields.get(entry), grid, node);
+              keys.push(entry);
+            }
+          }
+        }
+        if (keys.length) {
+          const reset = node('button', 'reset', page);
+          reset.type = 'button';
+          reset.textContent = 'Diesen Reiter zurücksetzen';
+          reset.onclick = () => {
+            const overrides = { ...overridesOf(this._state) };
+            for (const key of keys) delete overrides[storeKey(this._state, key)];
+            this.setOverrides(overrides);
+          };
+        }
+        this.tabs.push({ keys, badge, title: tab.title, card: config.title });
+      });
     }
+  }
+
+  // Name einer Einstellung samt ⓘ, das eine Erklärung ein- und ausblendet.
+  buildCaption(text, hintKey, cell, node) {
+    const caption = node('div', 'caption', cell);
+    node('span', '', caption).textContent = text;
+    this.addHint(hintKey, caption, cell, node);
+  }
+
+  addHint(key, parent, cell, node) {
+    if (!HINTS[key]) return;
+    const info = node('button', 'info', parent);
+    info.type = 'button';
+    info.textContent = 'i';
+    info.title = HINTS[key];
+    info.setAttribute('aria-label', 'Erklärung');
+    const hint = node('p', 'hint', cell);
+    hint.textContent = HINTS[key];
+    hint.hidden = true;
+    info.onclick = () => hint.hidden = !hint.hidden;
+  }
+
+  buildBlock(name, grid, node) {
+    if (name in SWITCHES) {
+      const cell = node('div', 'cell switchcell' + (CARD_ONLY.has(name) ? ' card-only' : ''), grid);
+      this.buildSwitch(name, SWITCHES[name], cell, node);
+      this.addHint('#' + name, cell, cell, node);
+      return;
+    }
+    const cell = node('div', 'cell wide', grid);
+    cell.innerHTML = BLOCKS[name];
+  }
+
+  buildSwitch(id, text, cell, node) {
+    const label = node('label', '', cell);
+    const input = node('input', '', label);
+    input.type = 'checkbox';
+    input.id = id;
+    input.setAttribute('role', 'switch');
+    node('span', '', label).textContent = text;
+    return input;
+  }
+
+  buildField(field, grid, node) {
+    const cell = node('div', 'cell', grid);
+    const hintKey = field.key.slice(field.key.indexOf('.') + 1);
+    let input, number;
+    if (field.type === 'check') {
+      cell.classList.add('switchcell');
+      input = this.buildSwitch('set-' + field.key, field.label, cell, node);
+      this.addHint(hintKey, cell, cell, node);
+    } else {
+      this.buildCaption(field.label, hintKey, cell, node);
+      const box = field.type === 'range' ? node('div', 'rangebox', cell) : cell;
+      input = node(field.type === 'select' ? 'select' : 'input', '', box);
+      input.id = 'set-' + field.key;
+      input.setAttribute('aria-label', field.label);
+      if (field.type === 'select') {
+        for (const [value, text] of field.options) input.add(new Option(text, value));
+      } else {
+        input.type = field.type;
+      }
+      if (field.type === 'range') {
+        const times = field.times || 1;
+        Object.assign(input, { min: field.min, max: field.max, step: field.step || 1 });
+        number = node('input', '', box);
+        Object.assign(number, { type: 'number', min: field.min * times, max: field.max * times, step: (field.step || 1) * times });
+        number.setAttribute('aria-label', field.label + ' als Zahl');
+        // Erst beim Verlassen übernehmen, damit man ungestört tippen kann.
+        number.onchange = () => {
+          const value = Number(number.value) / times;
+          if (number.value !== '' && Number.isFinite(value)) {
+            this.setValue(field, Math.min(field.max, Math.max(field.min, value)));
+          } else {
+            this.syncControls();
+          }
+        };
+      }
+    }
+    input.addEventListener('input', () => this.setValue(field, field.type === 'range' ? Number(input.value)
+      : field.type === 'check' ? input.checked : input.value));
+    this.controls.set(field.key, { field, label: cell, input, number });
+  }
+
+  setValue(field, value) {
+    this.setOverrides({ ...overridesOf(this._state), [storeKey(this._state, field.key)]: value });
   }
 
   syncControls() {
     const v = this.clock.values;
-    for (const { field, label, input, output } of this.controls.values()) {
+    const focused = this.shadowRoot.activeElement;
+    for (const { field, label, input, number } of this.controls.values()) {
       const value = v[field.key];
       if (field.type === 'check') input.checked = value;
       else input.value = value;
-      output.textContent = field.type === 'range' ? value * (field.times || 1) : '';
-      const hidden = Boolean(field.show) && !field.show(v);
-      for (const child of label.children) child.hidden = hidden;
+      if (number && number !== focused) number.value = value * (field.times || 1);
+      label.hidden = Boolean(field.show) && !field.show(v);
+    }
+  }
+
+  // Blendet leere Abschnitte aus und zählt je Reiter die geänderten Einstellungen.
+  syncSections() {
+    this.shadowRoot.querySelectorAll('.section').forEach(section => {
+      section.hidden = [...section.querySelector('.grid').children].every(cell => cell.hidden);
+    });
+    const overrides = overridesOf(this._state);
+    for (const tab of this.tabs) {
+      const changed = tab.keys.filter(key => storeKey(this._state, key) in overrides).length;
+      tab.badge.textContent = changed;
+      tab.badge.hidden = !changed;
+      tab.badge.title = 'Geänderte Einstellungen';
+    }
+  }
+
+  // Die Suche zeigt Treffer aus allen Karten und Reitern zugleich.
+  search() {
+    const query = this.$('search').value.trim().toLowerCase();
+    this.panel.classList.toggle('searching', Boolean(query));
+    for (const card of this.panel.querySelectorAll('.card')) {
+      let cardHit = false;
+      card.querySelectorAll('.page').forEach((page, index) => {
+        const tab = card.querySelectorAll('.tabs button')[index];
+        const context = card.querySelector('.titles b').textContent + ' ' + tab.firstChild.textContent;
+        for (const section of page.querySelectorAll('.section')) {
+          let sectionHit = false;
+          for (const cell of section.querySelector('.grid').children) {
+            const text = `${context} ${section.querySelector('h4').textContent} ${cell.textContent}`.toLowerCase();
+            const hit = !query || query.split(/\s+/).every(word => text.includes(word));
+            cell.classList.toggle('miss', !hit);
+            if (hit && !cell.hidden) sectionHit = true;
+          }
+          section.classList.toggle('miss', Boolean(query) && !sectionHit);
+          cardHit ||= sectionHit;
+        }
+      });
+      card.classList.toggle('miss', Boolean(query) && !cardHit);
     }
   }
 
@@ -1098,7 +1403,7 @@ class CrazyClockDesigner extends HTMLElement {
     this.clock.speed = speed;
     this.shadowRoot.querySelectorAll('[data-speed]').forEach(b =>
       b.setAttribute('aria-pressed', Number(b.dataset.speed) === speed));
-    this.clock.start();
+    this.updateStage();
   }
 
   syncSliders(date) {
@@ -1110,6 +1415,7 @@ class CrazyClockDesigner extends HTMLElement {
   }
 
   bind() {
+    this.$('search').oninput = () => this.search();
     for (const id of ['dark', 'onlyActive', 'digital', 'legend', 'transparent']) {
       this.$(id).onchange = () => this.change({ [id]: this.$(id).checked });
     }
@@ -1125,6 +1431,7 @@ class CrazyClockDesigner extends HTMLElement {
       this.clock.editing = !this.clock.editing;
       this.$('edit').setAttribute('aria-pressed', this.clock.editing);
       this.shadowRoot.querySelector('.stage svg').classList.toggle('editing', this.clock.editing);
+      this.updateStage();
       this.clock.render();
     };
     this.$('saveTheme').onclick = () => this.saveOwnTheme();
@@ -1200,22 +1507,9 @@ function saveState(state) {
 
 const designer = document.querySelector('verrueckte-uhr-designer');
 
-// Die Seite übernimmt die Farben des Themes.
-function paintPage(state) {
-  const v = resolveValues(state);
-  for (const [name, value] of Object.entries({ '--ui-ink': v.ink, '--ui-bg': v.face, '--ui-border': v.muted, '--ui-page': v.bg })) {
-    document.body.style.setProperty(name, value);
-  }
-  document.body.style.background = v.bg;
-}
-
-designer.addEventListener('state-changed', event => {
-  saveState(event.detail);
-  paintPage(event.detail);
-});
+designer.addEventListener('state-changed', event => saveState(event.detail));
 designer.state = loadState();
 saveState(designer.state);
-paintPage(designer.state);
 })();
 </script>
 </body>

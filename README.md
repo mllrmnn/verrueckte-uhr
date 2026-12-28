@@ -51,6 +51,8 @@ python build.py
 | `dev/ha-test.html` | ahmt Karte und Editor ohne Home Assistant nach |
 
 Eine neue Einstellung wird in `src/themes.js` eingetragen und erscheint damit in beiden Fassungen.
+Ihren Platz (Karte, Reiter, Abschnitt) bestimmt `LAYOUT` in `src/editor.js`; ohne Eintrag landet sie
+unter „Weitere“.
 
 Zum Testen der Karte einen lokalen Server starten und `http://127.0.0.1:8765/dev/ha-test.html` öffnen:
 
