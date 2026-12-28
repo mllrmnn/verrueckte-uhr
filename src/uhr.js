@@ -337,11 +337,20 @@ function createClock(container) {
     });
   }
 
-  // Ragt ein Punkt über das Zifferblatt hinaus, wird der Ausschnitt größer
+  // Ragt etwas über das Zifferblatt hinaus, wird der Ausschnitt größer
   // und die Uhr dadurch gleichmäßig kleiner.
   function fitView() {
-    let half = CENTER;
-    if (customDots(v)) {
+    let half = Math.max(CENTER, v.numberRadius + v.fontSize, v.hubSize);
+    if (v.markStyle === 'disc' || v.markStyle === 'ring') {
+      half = Math.max(half, v.numberRadius + v.markOffset + v.markSize);
+    }
+    for (const name of HAND_NAMES) {
+      if (v[name + '.shape'] !== 'none') {
+        half = Math.max(half, v[name + '.length'] + v[name + '.width'] / 2, v[name + '.tail']);
+      }
+      if (v[name + '.trail'] !== 'none') half = Math.max(half, Math.abs(trailRadius(name)) + v[name + '.trailWidth']);
+    }
+    if (isDots(v)) {
       for (const { style, r, d } of dotLayout(HAND_NAMES)) {
         const reach = style === 'innen' ? Math.abs(v.numberRadius - d)
           : style === 'aussen' ? Math.abs(v.numberRadius + d) : v.numberRadius + Math.abs(d);

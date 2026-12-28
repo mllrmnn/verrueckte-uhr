@@ -728,11 +728,20 @@ function createClock(container) {
     });
   }
 
-  // Ragt ein Punkt über das Zifferblatt hinaus, wird der Ausschnitt größer
+  // Ragt etwas über das Zifferblatt hinaus, wird der Ausschnitt größer
   // und die Uhr dadurch gleichmäßig kleiner.
   function fitView() {
-    let half = CENTER;
-    if (customDots(v)) {
+    let half = Math.max(CENTER, v.numberRadius + v.fontSize, v.hubSize);
+    if (v.markStyle === 'disc' || v.markStyle === 'ring') {
+      half = Math.max(half, v.numberRadius + v.markOffset + v.markSize);
+    }
+    for (const name of HAND_NAMES) {
+      if (v[name + '.shape'] !== 'none') {
+        half = Math.max(half, v[name + '.length'] + v[name + '.width'] / 2, v[name + '.tail']);
+      }
+      if (v[name + '.trail'] !== 'none') half = Math.max(half, Math.abs(trailRadius(name)) + v[name + '.trailWidth']);
+    }
+    if (isDots(v)) {
       for (const { style, r, d } of dotLayout(HAND_NAMES)) {
         const reach = style === 'innen' ? Math.abs(v.numberRadius - d)
           : style === 'aussen' ? Math.abs(v.numberRadius + d) : v.numberRadius + Math.abs(d);
@@ -1329,13 +1338,19 @@ class CrazyClockDesigner extends HTMLElement {
         const times = field.times || 1;
         Object.assign(input, { min: field.min, max: field.max, step: field.step || 1 });
         number = node('input', '', box);
-        Object.assign(number, { type: 'number', min: field.min * times, max: field.max * times, step: (field.step || 1) * times });
+        // Eintippen darf man auch Werte über den Regler hinaus. Prozentwerte enden bei 100,
+        // und eine Untergrenze ab 0 bleibt, weil darunter nichts gezeichnet werden kann.
+        const percent = field.min === 0 && field.max === 100;
+        const low = field.min < 0 ? -Infinity : field.min, high = percent ? field.max : Infinity;
+        Object.assign(number, { type: 'number', step: 'any' });
+        if (Number.isFinite(low)) number.min = low * times;
+        if (Number.isFinite(high)) number.max = high * times;
         number.setAttribute('aria-label', field.label + ' als Zahl');
         // Erst beim Verlassen übernehmen, damit man ungestört tippen kann.
         number.onchange = () => {
           const value = Number(number.value) / times;
           if (number.value !== '' && Number.isFinite(value)) {
-            this.setValue(field, Math.min(field.max, Math.max(field.min, value)));
+            this.setValue(field, Math.min(high, Math.max(low, value)));
           } else {
             this.syncControls();
           }

@@ -459,13 +459,19 @@ class CrazyClockDesigner extends HTMLElement {
         const times = field.times || 1;
         Object.assign(input, { min: field.min, max: field.max, step: field.step || 1 });
         number = node('input', '', box);
-        Object.assign(number, { type: 'number', min: field.min * times, max: field.max * times, step: (field.step || 1) * times });
+        // Eintippen darf man auch Werte über den Regler hinaus. Prozentwerte enden bei 100,
+        // und eine Untergrenze ab 0 bleibt, weil darunter nichts gezeichnet werden kann.
+        const percent = field.min === 0 && field.max === 100;
+        const low = field.min < 0 ? -Infinity : field.min, high = percent ? field.max : Infinity;
+        Object.assign(number, { type: 'number', step: 'any' });
+        if (Number.isFinite(low)) number.min = low * times;
+        if (Number.isFinite(high)) number.max = high * times;
         number.setAttribute('aria-label', field.label + ' als Zahl');
         // Erst beim Verlassen übernehmen, damit man ungestört tippen kann.
         number.onchange = () => {
           const value = Number(number.value) / times;
           if (number.value !== '' && Number.isFinite(value)) {
-            this.setValue(field, Math.min(field.max, Math.max(field.min, value)));
+            this.setValue(field, Math.min(high, Math.max(low, value)));
           } else {
             this.syncControls();
           }
