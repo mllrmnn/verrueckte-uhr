@@ -25,6 +25,7 @@ function handGroup(name, title) {
     colorField(k('aheadColor'), 'Farbe Spur kommend', { inherit: k('color'), show: hasTrail }),
     colorField(k('markColor'), 'Farbe Markierung', { inherit: k('color') }),
     colorField(k('glowColor'), 'Farbe Leuchten', { inherit: k('color'), show: v => v[k('glow')] > 0 }),
+    check(k('smooth'), 'Gleiten'),
     select(k('shape'), 'Zeigerform', [['line', 'Strich'], ['dot', 'Punkt'], ['none', 'keiner']]),
     range(k('length'), 'Zeigerlänge', 20, 170, { show: hasHand }),
     range(k('width'), 'Zeigerbreite', 0.5, 30, { step: 0.5, show: hasHand }),
@@ -115,7 +116,6 @@ const GROUPS = [
     ...tickFields('tick', 'Groß', v => v.ticks !== '0'),
     ...tickFields('minor', 'Klein', v => v.ticks === '60'),
   ] },
-  { title: 'Verhalten', fields: [check('smooth', 'Sekunde gleitet')] },
 ];
 const FIELDS = GROUPS.flatMap(group => group.fields);
 const COLOR_KEYS = new Set(FIELDS.filter(f => f.type === 'color').map(f => f.key));
@@ -131,7 +131,8 @@ function hand(name, values) {
 const BASE = {
   doneOpacity: 100, aheadOpacity: 22, numberRadius: 160, font: 'system-ui, sans-serif', fontSize: 24,
   fontWeight: '700', markStyle: 'disc', markSize: 21, markWidth: 4, dotRow: 'bogen', dotGap: 15, dotSize: 4,
-  rimWidth: 0, ticks: '0', tickStyle: 'line', tickWidth: 4, tickLength: 10, hubSize: 6, smooth: false,
+  rimWidth: 0, ticks: '0', tickStyle: 'line', tickWidth: 4, tickLength: 10, hubSize: 6,
+  'hour.smooth': true, 'minute.smooth': true, 'second.smooth': false,
   onDisc: '#ffffff', markOffset: 0, markRound: 100, dotSpace: 3,
   faceRound: 100, tickRound: 0, tickInset: 0,
   minorStyle: 'line', minorWidth: 2, minorLength: 10, minorRound: 0, minorInset: 0, hubRound: 100,
@@ -290,6 +291,8 @@ function resolveValues(state) {
   for (const { key, inherit } of FIELDS) {
     if (inherit && !v[key]) v[key] = v[inherit];
   }
+  // Früher gab es nur „Sekunde gleitet“.
+  if ((overrides.smooth ?? v.smooth) === true && !('second.smooth' in overrides)) v['second.smooth'] = true;
   for (const name of HAND_NAMES) {
     // Früher gespeicherte Themes: Scheibe ohne eigene Farbe folgt dem Zeiger.
     if (v[name + '.tipOwnColor'] === false && !(storeKey(state, name + '.tipColor') in overrides)) {

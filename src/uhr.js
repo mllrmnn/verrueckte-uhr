@@ -90,13 +90,15 @@ function createClock(container) {
 
   function handsAt(date) {
     const s = date.getSeconds() + date.getMilliseconds() / 1000;
-    const m = date.getMinutes() + s / 60;
-    const h = date.getHours() % 12 + m / 60;
-    // Tickend springt der Sekundenzeiger nur zur vollen Sekunde weiter.
-    const second = v.smooth ? s : Math.floor(s);
+    const m = date.getMinutes();
+    const h = date.getHours() % 12;
+    // Ein Zeiger ohne „Gleiten“ springt erst zur vollen Sekunde, Minute bzw. Stunde weiter.
+    const second = v['second.smooth'] ? s : Math.floor(s);
+    const minute = v['minute.smooth'] ? m + s / 60 : m;
+    const hour = v['hour.smooth'] ? h + (m + s / 60) / 60 : h;
     return {
-      hour:   segment(Math.floor(h), h % 1),
-      minute: segment(Math.floor(m / 5), (m / 5) % 1),
+      hour:   segment(Math.floor(hour), hour % 1),
+      minute: segment(Math.floor(minute / 5), (minute / 5) % 1),
       second: segment(Math.floor(second / 5), (second / 5) % 1),
     };
   }
@@ -409,14 +411,16 @@ function createClock(container) {
     cancelAnimationFrame(frame);
   };
 
-  // Gleitende Zeiger brauchen jedes Bild, sonst reicht ein Takt je Sekunde.
+  // Die gleitende Sekunde braucht jedes Bild, die gleitende Minute wenige Takte je Sekunde,
+  // sonst reicht ein Takt je Sekunde. Das schont Wandtablets.
   api.start = () => {
     api.stop();
     running = true;
     const tick = () => {
       api.render();
       if (!running) return;
-      if (v && (v.smooth || api.speed > 1)) frame = requestAnimationFrame(tick);
+      if (v && (v['second.smooth'] || api.speed > 1)) frame = requestAnimationFrame(tick);
+      else if (v && v['minute.smooth']) timer = setTimeout(tick, 200 - Date.now() % 200 + 5);
       else timer = setTimeout(tick, 1000 - Date.now() % 1000 + 5);
     };
     tick();
