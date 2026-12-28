@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- Testgerüst: ahmt nach, wie Home Assistant Karte und Editor bedient.
+     Über einen lokalen Server öffnen:  python -m http.server 8765 --bind 127.0.0.1 -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Test: HA-Karte</title>
+<style>
+  body {
+    margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fafafa;
+    --card-background-color: #fff; --primary-text-color: #212121; --divider-color: #ddd;
+    display: grid; grid-template-columns: 500px 320px; gap: 24px; align-items: start;
+  }
+  ha-card { display: block; border: 1px solid #ddd; border-radius: 12px; background: #fff; }
+  pre { grid-column: 1 / -1; white-space: pre-wrap; word-break: break-all; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="editor"></div>
+<div id="card"></div>
+<pre id="config"></pre>
+<script src="../dist/verrueckte-uhr-card.js"></script>
+<script>
+  const CardClass = customElements.get('verrueckte-uhr-card');
+  const card = document.createElement('verrueckte-uhr-card');
+  const editor = CardClass.getConfigElement();
+  let config = { type: 'custom:verrueckte-uhr-card', ...CardClass.getStubConfig() };
+  function apply() {
+    // HA übergibt eingefrorene Kopien an Karte und Editor.
+    const frozen = () => Object.freeze(JSON.parse(JSON.stringify(config)));
+    card.setConfig(frozen());
+    editor.setConfig(frozen());
+    document.getElementById('config').textContent = JSON.stringify(config);
+  }
+  editor.addEventListener('config-changed', event => { config = event.detail.config; apply(); });
+  apply();
+  document.getElementById('editor').append(editor);
+  document.getElementById('card').append(card);
+</script>
+</body>
+</html>

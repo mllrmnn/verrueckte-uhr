@@ -1,0 +1,5 @@
+# lokale Werkzeugeinstellungen
+.claude/
+__pycache__/
+# persönliche Exportdateien der Uhr
+verrueckte-uhr-20*.json

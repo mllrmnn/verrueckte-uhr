@@ -1,0 +1,105 @@
+// ---------- Home-Assistant-Karte ----------
+// Die Kartenkonfiguration ist der Zustand der Uhr. Damit zeigen alle Geräte dasselbe.
+const CARD_TYPE = 'verrueckte-uhr-card';
+const STATE_KEYS = ['theme', 'themes', 'values', 'slots', 'fixTwelve', 'onlyActive', 'dark',
+  'legend', 'digital', 'transparent'];
+
+class CrazyClockCard extends HTMLElement {
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>${CLOCK_CSS}
+      [hidden] { display: none !important; }
+      ha-card { display: block; padding: 12px; box-sizing: border-box; height: 100%; }
+      ha-card.transparent { background: none; border: none; box-shadow: none; }
+    </style><ha-card></ha-card>`;
+    this.card = root.querySelector('ha-card');
+    this.clock = createClock(this.card);
+  }
+
+  setConfig(config) {
+    this.state = normalizeState(config);
+    this.clock.update(this.state);
+    const v = this.clock.values;
+    this.card.classList.toggle('transparent', this.state.transparent);
+    this.card.style.background = this.state.transparent ? '' : v.bg;
+    // Ohne eigenen Hintergrund gilt die Schriftfarbe des Dashboards.
+    this.card.style.color = this.state.transparent ? '' : v.ink;
+    if (this.isConnected) this.clock.start();
+  }
+
+  connectedCallback() {
+    if (this.state) this.clock.start();
+  }
+
+  disconnectedCallback() {
+    this.clock.stop();
+  }
+
+  // Home Assistant setzt `hass` bei jeder Änderung; die Uhr braucht daraus nichts.
+  set hass(_) {}
+
+  getCardSize() {
+    return 6;
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 3 };
+  }
+
+  static getConfigElement() {
+    return document.createElement(CARD_TYPE + '-editor');
+  }
+
+  static getStubConfig() {
+    return { theme: 'klassisch', slots: shuffledSlots(true) };
+  }
+}
+
+// Der Karteneditor ist der vollständige Gestalter.
+class CrazyClockCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>
+      verrueckte-uhr-designer {
+        --ui-ink: var(--primary-text-color, #212121);
+        --ui-bg: var(--card-background-color, #fff);
+        --ui-border: var(--divider-color, #ccc);
+        --ui-page: var(--mdc-theme-surface, var(--card-background-color, #fff));
+      }
+    </style>`;
+    this.designer = document.createElement('verrueckte-uhr-designer');
+    root.append(this.designer);
+    this.designer.addEventListener('state-changed', event => this.save(event.detail));
+  }
+
+  setConfig(config) {
+    this.config = config;
+    // Home Assistant reicht jede Änderung zurück; Unverändertes wird nicht neu gezeichnet.
+    const state = normalizeState(config);
+    if (JSON.stringify(state) !== JSON.stringify(this.designer.state)) this.designer.state = state;
+  }
+
+  set hass(_) {}
+
+  save(state) {
+    const config = { ...this.config };
+    for (const key of STATE_KEYS) config[key] = state[key];
+    this.config = config;
+    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+  }
+}
+
+const define = (name, type) => { if (!customElements.get(name)) customElements.define(name, type); };
+define('verrueckte-uhr-designer', CrazyClockDesigner);
+define(CARD_TYPE, CrazyClockCard);
+define(CARD_TYPE + '-editor', CrazyClockCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: CARD_TYPE,
+  name: 'Die verrückte Uhr',
+  description: 'Analoge Uhr mit vertauschten Zahlen',
+  preview: true,
+});

@@ -1,0 +1,426 @@
+// ---------- Geometrie und Formen ----------
+function point(angle, radius) {
+  const rad = angle * Math.PI / 180;
+  return [CENTER + radius * Math.sin(rad), CENTER - radius * Math.cos(rad)];
+}
+
+function arc(start, sweep, radius) {
+  if (sweep <= 0) return '';
+  const [x1, y1] = point(start, radius);
+  const [x2, y2] = point(start + sweep, radius);
+  return `M ${x1} ${y1} A ${radius} ${radius} 0 ${sweep > 180 ? 1 : 0} 1 ${x2} ${y2}`;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function el(name, attrs, parent) {
+  const node = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  parent.appendChild(node);
+  return node;
+}
+
+// Quadrat mit Abrundung in Prozent: 0 = eckig, 100 = Kreis.
+const square = (parent, cx, cy, r, round, attrs) => el('rect',
+  { x: cx - r, y: cy - r, width: 2 * r, height: 2 * r, rx: r * round / 100, ...attrs }, parent);
+
+// Quadrat auf einem Kreis um die Mitte, zur Mitte ausgerichtet.
+const disc = (parent, angle, radius, r, round, fill) => {
+  const [cx, cy] = point(angle, radius);
+  return square(parent, cx, cy, r, round, { fill, transform: `rotate(${angle} ${cx} ${cy})` });
+};
+
+// Bogenstück als Fläche: die runde Kontur ergibt Ecken mit frei wählbarem Radius.
+function band(path, start, sweep, radius, width, round) {
+  if (sweep <= 0) { path.setAttribute('d', ''); return; }
+  const corner = width / 2 * round / 100;
+  const half = Math.max(width / 2 - corner, .01);
+  const outer = radius + half, inner = radius - half, large = sweep > 180 ? 1 : 0;
+  const [a, b] = [point(start, outer), point(start + sweep, outer)];
+  const [c, d] = [point(start + sweep, inner), point(start, inner)];
+  path.setAttribute('stroke-width', 2 * corner);
+  path.setAttribute('d', `M ${a} A ${outer} ${outer} 0 ${large} 1 ${b} L ${c} A ${inner} ${inner} 0 ${large} 0 ${d} Z`);
+}
+
+const CLOCK_CSS = `
+  .uhr { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+  .uhr svg { width: 100%; height: auto; display: block; }
+  .uhr svg.editing { touch-action: none; }
+  .uhr svg.editing #numbers > g { cursor: grab; }
+  .uhr svg.editing .hit { stroke: var(--muted); stroke-dasharray: 4 4; }
+  .uhr .legend span { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px; }
+  .uhr .legend i { width: 12px; height: 12px; border-radius: 50%; }
+  .uhr .digital { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+`;
+
+// Zeichnet eine Uhr in `container`. Die Uhr speichert nichts; sie zeigt den übergebenen Zustand.
+function createClock(container) {
+  const root = document.createElement('div');
+  root.className = 'uhr';
+  root.innerHTML = `
+    <svg id="clock" viewBox="0 0 400 400" role="img" aria-label="Analoge Uhr mit vertauschten Zahlen">
+      <g id="face"></g><g id="trails"></g><g id="hands"></g><g id="hub"></g><g id="numbers"></g>
+    </svg>
+    <div class="legend">
+      <span><i style="background:var(--hour)"></i>Stunde</span>
+      <span><i style="background:var(--minute)"></i>Minute</span>
+      <span><i style="background:var(--second)"></i>Sekunde</span>
+    </div>
+    <div class="digital"></div>`;
+  container.append(root);
+  const $ = id => root.querySelector('#' + id);
+  const digital = root.querySelector('.digital');
+  let state, v, slots, timer = 0, frame = 0, running = false;
+
+  const api = {
+    editing: false,
+    speed: 1,
+    now: () => new Date(),
+    onSlots: () => {},
+    onRender: () => {},
+    get values() { return v; },
+  };
+
+  // Weg im Uhrzeigersinn von der Zahl `from` zur nächsten; progress läuft von 0 bis 1.
+  function segment(from, progress) {
+    const to = (from + 1) % 12;
+    const start = slots[from] * 30;
+    const sweep = (slots[to] * 30 - start + 360) % 360;
+    return { from, to, start, sweep, angle: start + sweep * progress, progress };
+  }
+
+  function handsAt(date) {
+    const s = date.getSeconds() + date.getMilliseconds() / 1000;
+    const m = date.getMinutes() + s / 60;
+    const h = date.getHours() % 12 + m / 60;
+    // Tickend springt der Sekundenzeiger nur zur vollen Sekunde weiter.
+    const second = v.smooth ? s : Math.floor(s);
+    return {
+      hour:   segment(Math.floor(h), h % 1),
+      minute: segment(Math.floor(m / 5), (m / 5) % 1),
+      second: segment(Math.floor(second / 5), (second / 5) % 1),
+    };
+  }
+
+  // ---------- Zifferblatt, Zeiger, Spuren ----------
+  let handGroups = {}, trails = {};
+
+  function drawFace(g) {
+    square(g, CENTER, CENTER, 192, v.faceRound, { fill: 'var(--face)',
+      stroke: v.rimWidth > 0 ? v.rimColor : 'none', 'stroke-width': v.rimWidth });
+    const count = Number(v.ticks);
+    for (let i = 0; i < count; i++) {
+      const angle = i * 360 / count;
+      const prefix = count === 60 && i % 5 ? 'minor' : 'tick';
+      const get = key => v[prefix + key];
+      const width = get('Width'), outer = 190 - v.rimWidth / 2 - get('Inset');
+      if (get('Style') === 'dot') {
+        disc(g, angle, outer - 7, width / 2, get('Round'), get('Color'));
+      } else {
+        el('rect', { x: CENTER - width / 2, y: CENTER - outer, width, height: get('Length'),
+          rx: width / 2 * get('Round') / 100, fill: get('Color'),
+          transform: `rotate(${angle} ${CENTER} ${CENTER})` }, g);
+      }
+    }
+  }
+
+  // Ein Zeiger wird in Richtung 12 Uhr gezeichnet; gedreht wird beim Rendern.
+  function drawHand(name, g) {
+    const get = key => v[name + '.' + key];
+    const shape = get('shape'), length = get('length'), width = get('width'), round = get('round');
+    const glow = get('glow') / 100;
+    const fill = color(name);
+    if (shape === 'dot') {
+      if (glow) square(g, CENTER, CENTER - length, width, round, { fill: get('glowColor'), opacity: glow * .7 });
+      square(g, CENTER, CENTER - length, width / 2, round, { fill });
+    }
+    if (shape !== 'line') return;
+    // Abgerundete Enden ragen um den Radius über Länge und Überstand hinaus.
+    const bar = (w, extra) => {
+      const corner = w / 2 * round / 100;
+      el('rect', { x: CENTER - w / 2, y: CENTER - length - corner, width: w,
+        height: length + get('tail') + 2 * corner, rx: corner, fill, ...extra }, g);
+    };
+    if (glow) bar(width * 3, { fill: get('glowColor'), opacity: glow * .7 });
+    bar(width, {});
+    const size = get('tip');
+    if (!size) return;
+    const tipColor = get('tipColor');
+    const ring = Math.min(get('tipRing'), size);
+    square(g, CENTER, CENTER - length + get('tipOffset'), size - ring / 2, get('tipRound'),
+      ring ? { fill: 'none', stroke: tipColor, 'stroke-width': ring } : { fill: tipColor });
+  }
+
+  // Sichtbarer Teil eines Weges in Grad ab der Startzahl. Auf kurzen Wegen wird das
+  // Kürzen anteilig verringert, damit ein Fünftel der Spur stehen bleibt.
+  function trimmed(sweep, start, end) {
+    const factor = start + end > 0 ? Math.min(1, sweep * .8 / (start + end)) : 0;
+    return [start * factor, sweep - end * factor];
+  }
+
+  // Weg zwischen zwei Zahlen als Linie oder Punktespur.
+  function drawTrail(name, g) {
+    const get = key => v[name + '.' + key];
+    const radius = get('radius'), width = get('trailWidth'), glow = get('glow') / 100;
+    const done = v.doneOpacity / 100, ahead = v.aheadOpacity / 100;
+
+    const round = get('trailRound');
+
+    if (get('trail') === 'arc') {
+      const layers = glow ? [[width * 4, glow, true], [width, 1, false]] : [[width, 1, false]];
+      const paths = layers.map(([thickness, strength, isGlow]) => {
+        const paint = key => {
+          const c = get(isGlow ? 'glowColor' : key);
+          return { fill: c, stroke: c, 'stroke-linejoin': 'round' };
+        };
+        const group = el('g', { opacity: strength }, g);
+        return { thickness,
+          ahead: el('path', { ...paint('aheadColor'), opacity: ahead }, group),
+          done: el('path', { ...paint('trailColor'), opacity: done }, group) };
+      });
+      return h => paths.forEach(path => {
+        const [from, to] = h ? trimmed(h.sweep, get('trimStart'), get('trimEnd')) : [0, 0];
+        const now = h ? Math.min(to, Math.max(from, h.sweep * h.progress)) : 0;
+        band(path.ahead, h ? h.start + now : 0, to - now, radius, path.thickness, round);
+        band(path.done, h ? h.start + from : 0, now - from, radius, path.thickness, round);
+      });
+    }
+
+    if (get('trail') === 'dots') {
+      let key = '', dots = [];
+      return h => {
+        const next = h ? h.start + ':' + h.sweep : '';
+        if (next !== key) {
+          key = next;
+          g.replaceChildren();
+          const [from, to] = h ? trimmed(h.sweep, get('trimStart'), get('trimEnd')) : [0, 0];
+          const steps = h ? Math.max(1, Math.round((to - from) / get('spacing'))) : 0;
+          dots = [...Array(h ? steps + 1 : 0).keys()].map(i => {
+            const offset = from + (to - from) * i / steps;
+            const group = el('g', {}, g);
+            if (glow) disc(group, h.start + offset, radius, width, round, get('glowColor')).setAttribute('opacity', glow * .7);
+            const node = disc(group, h.start + offset, radius, width / 2, round, get('trailColor'));
+            return { offset, group, node };
+          });
+        }
+        dots.forEach(dot => {
+          const passed = dot.offset <= h.sweep * h.progress;
+          dot.group.setAttribute('opacity', passed ? done : ahead);
+          dot.node.setAttribute('fill', get(passed ? 'trailColor' : 'aheadColor'));
+        });
+      };
+    }
+
+    return () => {};
+  }
+
+  // ---------- Zahlen und Markierungen ----------
+  let numberNodes = [];
+  let lastMarks = '';
+
+  // Verschiebung vom Mittelpunkt zum Textanker, damit die sichtbaren Ziffern mittig sitzen.
+  // Die Schriftzeile selbst hat oben und unten ungleich viel Luft, und eine 1 ist seitlich schief.
+  const measure = document.createElement('canvas').getContext('2d');
+  function inkOffset(label) {
+    measure.font = `${v.fontWeight} ${v.fontSize}px ${v.font}`;
+    measure.textAlign = 'center';
+    const m = measure.measureText(label);
+    return [(m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2,
+      (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2];
+  }
+
+  function drawNumbers() {
+    $('numbers').replaceChildren();
+    lastMarks = '';
+    numberNodes = slots.map((slot, n) => {
+      const [x, y] = point(slot * 30, v.numberRadius);
+      const group = el('g', {}, $('numbers'));
+      el('circle', { class: 'hit', cx: x, cy: y, r: v.markSize, fill: 'transparent' }, group);
+      const marks = el('g', {}, group);
+      const [dx, dy] = inkOffset(String(n || 12));
+      const text = el('text', {
+        x: x + dx, y: y + dy, 'text-anchor': 'middle', 'font-family': v.font,
+        'font-size': v.fontSize, 'font-weight': v.fontWeight, fill: v.num,
+      }, group);
+      text.textContent = n || 12;
+      group.onpointerdown = event => startDrag(event, n, group, x, y);
+      return { x, y, angle: slot * 30, group, marks, text };
+    });
+  }
+
+  // Kreisbogen als Pfad-Angabe von `from` bis `to` Grad.
+  const slice = (x, y, r, from, to) => {
+    const corner = angle => {
+      const rad = angle * Math.PI / 180;
+      return `${x + r * Math.sin(rad)} ${y - r * Math.cos(rad)}`;
+    };
+    return { start: corner(from), end: corner(to), large: to - from > 180 ? 1 : 0 };
+  };
+
+  // Markierung einer Zahl: gefüllte Sektoren, Ringabschnitte oder kleine Punkte.
+  const MARKS = {
+    disc({ angle, marks }, colors, n) {
+      const r = v.markSize;
+      const [x, y] = point(angle, v.numberRadius + v.markOffset);
+      if (colors.length === 1) square(marks, x, y, r, v.markRound, { fill: colors[0] });
+      if (colors.length < 2) return;
+      // Mehrere Farben: Sektoren, auf die Form der Markierung zugeschnitten.
+      const clip = el('clipPath', { id: 'mark-' + n }, marks);
+      square(clip, x, y, r, v.markRound, {});
+      const group = el('g', { 'clip-path': `url(#mark-${n})` }, marks);
+      const size = 360 / colors.length;
+      colors.forEach((fill, i) => {
+        const a = slice(x, y, r * 1.5, i * size, (i + 1) * size);
+        el('path', { d: `M ${x} ${y} L ${a.start} A ${r * 1.5} ${r * 1.5} 0 ${a.large} 1 ${a.end} Z`, fill }, group);
+      });
+    },
+    ring({ angle, marks }, colors) {
+      const [x, y] = point(angle, v.numberRadius + v.markOffset);
+      const size = 360 / colors.length;
+      colors.forEach((stroke, i) => square(marks, x, y, v.markSize - 1, v.markRound, {
+        fill: 'none', stroke, 'stroke-width': v.markWidth, pathLength: 360,
+        'stroke-dasharray': `${size} ${360 - size}`, 'stroke-dashoffset': -i * size,
+      }));
+    },
+    // Punkte unter der Zahl oder auf einem eigenen Punktkreis innerhalb/außerhalb des Zahlenkreises.
+    dots({ x, y, angle, marks }, colors, n, names) {
+      const r = v.dotSize, step = 2 * r + v.dotSpace;
+      const edge = v.ticks === '0' ? 188 : 178;
+      colors.forEach((fill, i) => {
+        const shift = (i - (colors.length - 1) / 2) * step;
+        if (v.markStyle === 'unten') {
+          const cy = Math.min(y + r + v.dotGap, CENTER + edge - r);
+          square(marks, x + shift, cy, r, v.markRound, { fill });
+          return;
+        }
+        // Der Abstand zählt bis zum Punktrand; am Zifferblattrand weicht der Punktkreis nach innen aus.
+        const offset = r + v.dotGap;
+        const inward = v.markStyle === 'innen';
+        const fixed = v.dotRow === 'ringe';
+        const stacked = fixed || v.dotRow === 'radial';
+        // Feste Ringe: Stunde innen, Minute in der Mitte, Sekunde außen, auch wenn Nachbarn fehlen.
+        const slot = fixed ? HAND_NAMES.indexOf(names[i]) : i;
+        const depth = stacked ? ((fixed ? HAND_NAMES.length : colors.length) - 1) * step : 0;
+        const first = inward
+          ? v.numberRadius - offset : Math.min(v.numberRadius + offset, edge - r - depth);
+        const radius = !stacked ? first
+          : fixed ? (inward ? first - depth : first) + slot * step
+          : first + (inward ? -1 : 1) * slot * step;
+        disc(marks, angle + (stacked ? 0 : shift / radius * 180 / Math.PI), radius, r, v.markRound, fill);
+      });
+    },
+  };
+
+  function paintMark(node, names, n) {
+    const colors = names.map(name => v[name + '.markColor']);
+    node.marks.replaceChildren();
+    const active = colors.length > 0;
+    node.text.setAttribute('fill', !active ? v.num : behindNumber(v) ? v.onDisc : v.active);
+    (MARKS[v.markStyle] || MARKS.dots)(node, colors, n, names);
+  }
+
+  // hands: Liste aus [Name, Abschnitt] aller Zeiger, die markiert werden.
+  function markNumbers(hands) {
+    const key = hands.map(([name, h]) => name + h.from).join();
+    if (key === lastMarks) return;
+    lastMarks = key;
+    numberNodes.forEach((node, n) => paintMark(node, hands
+      .filter(([, h]) => n === h.from || n === h.to)
+      .map(([name]) => name), n));
+  }
+
+  function svgPoint(event) {
+    return new DOMPoint(event.clientX, event.clientY).matrixTransform($('clock').getScreenCTM().inverse());
+  }
+
+  // Zieht man eine Zahl auf eine andere, tauschen die beiden ihre Plätze.
+  function startDrag(event, n, group, x, y) {
+    const locked = slot => state.fixTwelve && slot === 0;
+    if (!api.editing || locked(slots[n])) return;
+    event.preventDefault();
+    $('numbers').appendChild(group);
+    group.setPointerCapture(event.pointerId);
+    group.onpointermove = e => {
+      const p = svgPoint(e);
+      group.setAttribute('transform', `translate(${p.x - x} ${p.y - y})`);
+    };
+    const stop = () => {
+      group.onpointermove = group.onpointerup = group.onpointercancel = null;
+      group.removeAttribute('transform');
+    };
+    group.onpointercancel = stop;
+    group.onpointerup = e => {
+      stop();
+      const p = svgPoint(e);
+      const target = normalSlots().find(slot => {
+        const [sx, sy] = point(slot * 30, v.numberRadius);
+        return Math.hypot(p.x - sx, p.y - sy) < 36;
+      });
+      if (target !== undefined && target !== slots[n] && !locked(target)) api.onSlots(swapped(slots, n, target));
+    };
+  }
+
+  function updateVisibility() {
+    const all = api.editing || !state.onlyActive;
+    numberNodes.forEach((node, n) => {
+      const visible = all || node.marks.childElementCount > 0 || (n === 0 && state.fixTwelve);
+      node.group.setAttribute('visibility', visible ? 'visible' : 'hidden');
+    });
+  }
+
+  api.update = next => {
+    state = next;
+    v = resolveValues(state);
+    slots = state.slots;
+    for (const key of ['bg', 'face', 'ink', 'muted', 'num']) root.style.setProperty('--' + key, v[key]);
+    for (const name of HAND_NAMES) root.style.setProperty('--' + name, v[name + '.color']);
+    for (const layer of ['face', 'trails', 'hands', 'hub']) $(layer).replaceChildren();
+    drawFace($('face'));
+    for (const name of HAND_NAMES) {
+      trails[name] = drawTrail(name, el('g', {}, $('trails')));
+      handGroups[name] = el('g', {}, $('hands'));
+      drawHand(name, handGroups[name]);
+    }
+    if (v.hubSize > 0) square($('hub'), CENTER, CENTER, v.hubSize, v.hubRound, { fill: v.hubColor });
+    drawNumbers();
+    root.querySelector('.legend').hidden = !state.legend;
+    digital.hidden = !state.digital;
+    if (running) api.start();
+  };
+
+  api.render = () => {
+    if (!state) return;
+    const now = api.now();
+    const hands = handsAt(now);
+    // Im Zeitraffer würde die Sekundenmarkierung nur flackern.
+    const showSecond = api.speed <= 1;
+    for (const name of HAND_NAMES) {
+      handGroups[name].setAttribute('transform', `rotate(${hands[name].angle} ${CENTER} ${CENTER})`);
+      trails[name](name !== 'second' || showSecond ? hands[name] : null);
+    }
+    markNumbers(Object.entries(hands).slice(0, showSecond ? 3 : 2));
+    updateVisibility();
+    if (state.digital) digital.textContent = now.toLocaleTimeString('de-DE');
+    api.onRender(now);
+  };
+
+  api.stop = () => {
+    running = false;
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+  };
+
+  // Gleitende Zeiger brauchen jedes Bild, sonst reicht ein Takt je Sekunde.
+  api.start = () => {
+    api.stop();
+    running = true;
+    const tick = () => {
+      api.render();
+      if (!running) return;
+      if (v && (v.smooth || api.speed > 1)) frame = requestAnimationFrame(tick);
+      else timer = setTimeout(tick, 1000 - Date.now() % 1000 + 5);
+    };
+    tick();
+  };
+
+  return api;
+}
