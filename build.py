@@ -24,6 +24,6 @@ def write(path, text):
 page = (SRC / "seite.html").read_text(encoding="utf-8")
 write(ROOT / "verrueckte-uhr.html", page.replace("/*SCRIPT*/\n", bundle("seite.js")))
 write(
-    ROOT / "dist" / "verrueckte-uhr-card.js",
+    ROOT / "dist" / "verrueckte-uhr.js",
     "// Die verrückte Uhr – Karte für Home Assistant. Erzeugt aus src/ mit build.py.\n" + bundle("karte.js"),
 )

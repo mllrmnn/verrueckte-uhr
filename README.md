@@ -8,17 +8,26 @@ Es gibt sie zweimal mit denselben Themes und Einstellungen:
 | | Datei | Gespeichert wird |
 |---|---|---|
 | HTML-Seite (Doppelklick) | `verrueckte-uhr.html` | im localStorage des Browsers |
-| Home-Assistant-Karte | `dist/verrueckte-uhr-card.js` | in der Kartenkonfiguration |
+| Home-Assistant-Karte | `dist/verrueckte-uhr.js` | in der Kartenkonfiguration |
 
 ## Karte in Home Assistant einbauen
 
-1. `dist/verrueckte-uhr-card.js` nach `config/www/` kopieren.
+### Über den Marketplace (HACS)
+
+1. *Marketplace (HACS) → ⋮ → Benutzerdefiniertes Repository*.
+2. `https://github.com/mllrmnn/verrueckte-uhr` eintragen, Typ **Dashboard**.
+3. „Die verrückte Uhr“ herunterladen und die Seite neu laden.
+4. *Karte hinzufügen → Die verrückte Uhr*.
+
+### Von Hand
+
+1. `dist/verrueckte-uhr.js` nach `config/www/` kopieren.
 2. Unter *Einstellungen → Dashboards → ⋮ → Ressourcen* die Ressource
-   `/local/verrueckte-uhr-card.js` als **JavaScript-Modul** anlegen.
+   `/local/verrueckte-uhr.js` als **JavaScript-Modul** anlegen.
    (Fehlt der Menüpunkt, im Benutzerprofil den erweiterten Modus einschalten.)
 3. Seite neu laden, dann *Karte hinzufügen → Die verrückte Uhr*.
 
-Nach einem Update der Datei die Ressource auf `…card.js?v=2` (dann `?v=3` usw.) ändern,
+Nach einem Update der Datei die Ressource auf `…uhr.js?v=2` (dann `?v=3` usw.) ändern,
 sonst zeigt der Browser die alte Fassung aus dem Zwischenspeicher.
 
 Ein eigenes Theme gehört zu der Karte, in der es gespeichert wurde. Über *Export und Import*
