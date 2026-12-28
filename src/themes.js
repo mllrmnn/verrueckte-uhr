@@ -142,7 +142,7 @@ const GROUPS = [
     range('dotSpace', 'Abstand der Punkte', 0, 20, { step: 0.5, show: isDots }),
   ] },
   { title: 'Zifferblatt', fields: [
-    range('margin', 'Außenabstand', 0, 60),
+    range('margin', 'Außenabstand', -60, 60),
     range('faceRound', 'Abrundung Blatt', 0, 100),
     range('rimWidth', 'Randbreite', 0, 16),
     colorField('rimColor', 'Randfarbe', { show: v => v.rimWidth > 0 }),

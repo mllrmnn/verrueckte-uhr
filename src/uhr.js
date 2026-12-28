@@ -358,7 +358,9 @@ function createClock(container) {
         half = Math.max(half, reach + r + 4);
       }
     }
-    half += v.margin;
+    half = Math.max(40, half + v.margin);
+    // Bei negativem Abstand wird die Uhr größer als ihre Fläche, ohne beschnitten zu werden.
+    $('clock').style.overflow = v.margin < 0 ? 'visible' : '';
     $('clock').setAttribute('viewBox', `${CENTER - half} ${CENTER - half} ${2 * half} ${2 * half}`);
   }
 
