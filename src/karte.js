@@ -10,7 +10,9 @@ class CrazyClockCard extends HTMLElement {
     const root = this.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CLOCK_CSS}
       [hidden] { display: none !important; }
-      ha-card { display: block; padding: 12px; box-sizing: border-box; height: 100%; }
+      :host { display: block; height: 100%; }
+      ha-card { display: flex; flex-direction: column; padding: min(12px, 3%); box-sizing: border-box; height: 100%; }
+      ha-card > .uhr { flex: 1 1 auto; }
       ha-card.transparent { background: none; border: none; box-shadow: none; }
     </style><ha-card></ha-card>`;
     this.card = root.querySelector('ha-card');

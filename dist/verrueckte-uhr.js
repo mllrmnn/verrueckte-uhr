@@ -438,15 +438,15 @@ function band(path, start, sweep, radius, width, round) {
   path.setAttribute('d', `M ${a} A ${outer} ${outer} 0 ${large} 1 ${b} L ${c} A ${inner} ${inner} 0 ${large} 0 ${d} Z`);
 }
 
+// Uhr, Legende und Digitalzeit sind ein einziges Bild. Es füllt die verfügbare Fläche
+// und skaliert darin im Ganzen.
 const CLOCK_CSS = `
-  .uhr { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
-  .uhr svg { width: 100%; height: auto; display: block; }
+  .uhr { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
+  .uhr svg { display: block; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; }
   .uhr svg.editing { touch-action: none; }
   .uhr svg.editing #numbers > g { cursor: grab; }
   .uhr svg.editing .hit { stroke: var(--muted); stroke-dasharray: 4 4; }
-  .uhr .legend span { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px; }
-  .uhr .legend i { width: 12px; height: 12px; border-radius: 50%; }
-  .uhr .digital { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+  .uhr #extras text { font-variant-numeric: tabular-nums; fill: currentColor; }
 `;
 
 // Zeichnet eine Uhr in `container`. Die Uhr speichert nichts; sie zeigt den übergebenen Zustand.
@@ -455,17 +455,11 @@ function createClock(container) {
   root.className = 'uhr';
   root.innerHTML = `
     <svg id="clock" viewBox="0 0 400 400" role="img" aria-label="Analoge Uhr mit vertauschten Zahlen">
-      <g id="face"></g><g id="trails"></g><g id="hands"></g><g id="hub"></g><g id="numbers"></g>
-    </svg>
-    <div class="legend">
-      <span><i style="background:var(--hour)"></i>Stunde</span>
-      <span><i style="background:var(--minute)"></i>Minute</span>
-      <span><i style="background:var(--second)"></i>Sekunde</span>
-    </div>
-    <div class="digital"></div>`;
+      <g id="face"></g><g id="trails"></g><g id="hands"></g><g id="hub"></g><g id="numbers"></g><g id="extras"></g>
+    </svg>`;
   container.append(root);
   const $ = id => root.querySelector('#' + id);
-  const digital = root.querySelector('.digital');
+  let digital = null;
   let state, v, slots, timer = 0, frame = 0, running = false;
 
   const api = {
@@ -761,7 +755,33 @@ function createClock(container) {
     half = Math.max(40, half + v.margin);
     // Bei negativem Abstand wird die Uhr größer als ihre Fläche, ohne beschnitten zu werden.
     $('clock').style.overflow = v.margin < 0 ? 'visible' : '';
-    $('clock').setAttribute('viewBox', `${CENTER - half} ${CENTER - half} ${2 * half} ${2 * half}`);
+    const extra = drawExtras(half);
+    $('clock').setAttribute('viewBox', `${CENTER - half} ${CENTER - half} ${2 * half} ${2 * half + extra}`);
+  }
+
+  // Legende und Digitalzeit unter der Uhr; gibt die dafür nötige Höhe zurück.
+  // Die Schrift wächst mit dem Ausschnitt, damit sie im Verhältnis zur Uhr gleich bleibt.
+  function drawExtras(half) {
+    const g = $('extras');
+    g.replaceChildren();
+    digital = null;
+    const scale = half / CENTER;
+    // Ragt die Uhr bei negativem Außenabstand hinaus, rückt der Text darunter.
+    const top = CENTER + Math.max(half, half - v.margin);
+    let y = top;
+    const line = (size, gap) => {
+      y += (size + gap) * scale;
+      return el('text', { x: CENTER, y, 'text-anchor': 'middle', 'font-size': size * scale }, g);
+    };
+    if (state.legend) {
+      const text = line(18, 10);
+      [['hour', 'Stunde'], ['minute', 'Minute'], ['second', 'Sekunde']].forEach(([name, label], i) => {
+        el('tspan', { fill: color(name), style: `fill: var(--${name})`, dx: i ? 16 * scale : 0 }, text).textContent = '● ';
+        el('tspan', {}, text).textContent = label;
+      });
+    }
+    if (state.digital) digital = line(28, 8);
+    return y > top ? y - CENTER - half + 10 * scale : 0;
   }
 
   // Die Spur liegt auf ihrem eigenen Kreis oder auf dem der Markierung.
@@ -847,8 +867,6 @@ function createClock(container) {
     if (v.hubSize > 0) square($('hub'), CENTER, CENTER, v.hubSize, v.hubRound, { fill: v.hubColor });
     drawNumbers();
     fitView();
-    root.querySelector('.legend').hidden = !state.legend;
-    digital.hidden = !state.digital;
     if (running) api.start();
   };
 
@@ -864,7 +882,7 @@ function createClock(container) {
     }
     markNumbers(Object.entries(hands).slice(0, showSecond ? 3 : 2));
     updateVisibility();
-    if (state.digital) digital.textContent = now.toLocaleTimeString('de-DE');
+    if (digital) digital.textContent = now.toLocaleTimeString('de-DE');
     api.onRender(now);
   };
 
@@ -1651,7 +1669,9 @@ class CrazyClockCard extends HTMLElement {
     const root = this.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CLOCK_CSS}
       [hidden] { display: none !important; }
-      ha-card { display: block; padding: 12px; box-sizing: border-box; height: 100%; }
+      :host { display: block; height: 100%; }
+      ha-card { display: flex; flex-direction: column; padding: min(12px, 3%); box-sizing: border-box; height: 100%; }
+      ha-card > .uhr { flex: 1 1 auto; }
       ha-card.transparent { background: none; border: none; box-shadow: none; }
     </style><ha-card></ha-card>`;
     this.card = root.querySelector('ha-card');
