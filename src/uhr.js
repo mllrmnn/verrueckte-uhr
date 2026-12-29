@@ -99,8 +99,8 @@ function createClock(container) {
     const minute = v['minute.smooth'] ? m + s / 60 : m;
     const hour = v['hour.smooth'] ? h + (m + s / 60) / 60 : h;
     return {
-      hour:   segment(Math.floor(hour), hour % 1),
-      minute: segment(Math.floor(minute / 5), (minute / 5) % 1),
+      hour:   v['hour.free'] ? around(hour) : segment(Math.floor(hour), hour % 1),
+      minute: v['minute.free'] ? around(minute / 5) : segment(Math.floor(minute / 5), (minute / 5) % 1),
       second: v['second.free'] ? around(second / 5) : segment(Math.floor(second / 5), (second / 5) % 1),
     };
   }
@@ -411,6 +411,7 @@ function createClock(container) {
   function paintMark(node, names, n) {
     const colors = names.map(name => v[name + '.markColor']);
     node.marks.replaceChildren();
+    node.names = names;
     const active = colors.length > 0;
     node.text.setAttribute('fill', !active ? v.num : behindNumber(v) ? v.onDisc : v.active);
     (MARKS[v.markStyle] || MARKS.dots)(node, colors, n, names);
@@ -460,8 +461,11 @@ function createClock(container) {
   function updateVisibility() {
     const all = api.editing || !state.onlyActive;
     numberNodes.forEach((node, n) => {
-      const visible = all || node.marks.childElementCount > 0 || (n === 0 && state.fixTwelve);
-      node.group.setAttribute('visibility', visible ? 'visible' : 'hidden');
+      // Die Ziffer lässt sich je Zeiger ausblenden; seine Markierung bleibt stehen.
+      const digit = all || (node.names || []).some(name => v[name + '.numbers']) || (n === 0 && state.fixTwelve);
+      node.group.setAttribute('visibility', digit || node.marks.childElementCount > 0 ? 'visible' : 'hidden');
+      if (digit) node.text.removeAttribute('visibility');
+      else node.text.setAttribute('visibility', 'hidden');
     });
   }
 

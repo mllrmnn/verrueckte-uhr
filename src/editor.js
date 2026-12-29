@@ -15,7 +15,7 @@ const ICONS = {
 // Aufbau der Einstellungen: Karten → Reiter → Abschnitte. Ein Abschnitt enthält
 // Schlüssel von Einstellungen oder mit '#' beginnende feste Bausteine.
 const handTab = (name, title) => ({ title, sections: [
-  ['Zeiger', ['shape', 'smooth', ...(name === 'second' ? ['free'] : []), 'length', 'width', 'tail', 'round', 'color']],
+  ['Zeiger', ['shape', 'smooth', 'free', 'length', 'width', 'tail', 'round', 'color']],
   ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
   ['Spur', ['trail', 'dotSteps', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
   ['Markierung und Leuchten', ['markColor', 'dotStyle', 'dotSize', 'dotShift', 'glow', 'glowColor']],
@@ -29,7 +29,8 @@ const LAYOUT = [
     { title: 'Export und Import', sections: [['Übertragen', ['#transfer']]] },
   ] },
   { id: 'numbers', title: 'Zahlen', sub: 'Anordnung, Schrift und Markierung', tabs: [
-    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive', '#shuffleOnLoad']]] },
+    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive', '#shuffleOnLoad']],
+      ['Sichtbare Zahlen je Zeiger', ['hour.numbers', 'minute.numbers', 'second.numbers']]] },
     { title: 'Schrift', sections: [['Schrift', ['numberRadius', 'font', 'fontSize', 'fontWeight', 'num', 'active', 'onDisc']]] },
     { title: 'Markierung', sections: [
       ['Punktlage', ['markStyle', 'dotRow', 'dotCustom']],
@@ -85,7 +86,12 @@ const HINTS = {
   aheadOpacity: 'Deckkraft des noch kommenden Teils der Spur.',
   ink: 'Farbe für Legende und Digitalzeit.',
   autoSize: 'Ausgeschaltet gilt die feste Uhrgröße, unabhängig von der Größe der Karte.',
-  'second.free': 'Der Sekundenzeiger läuft in 60 Sekunden gleichmäßig im Kreis, statt von Zahl zu Zahl zu wandern.',
+  'hour.free': 'Der Stundenzeiger läuft wie gewohnt im Kreis, statt von Zahl zu Zahl zu wandern.',
+  'minute.free': 'Der Minutenzeiger läuft wie gewohnt im Kreis, statt von Zahl zu Zahl zu wandern.',
+  'second.free': 'Der Sekundenzeiger läuft wie gewohnt im Kreis, statt von Zahl zu Zahl zu wandern.',
+  'hour.numbers': 'Aus: Die Zahlen, die nur der Stundenzeiger braucht, bleiben unsichtbar. Seine Punkte bleiben.',
+  'minute.numbers': 'Aus: Die Zahlen, die nur der Minutenzeiger braucht, bleiben unsichtbar. Seine Punkte bleiben.',
+  'second.numbers': 'Aus: Die Zahlen, die nur der Sekundenzeiger braucht, bleiben unsichtbar. Seine Punkte bleiben.',
   size: 'Ändert Schrift, Punkte, Markierungen, Zeiger-, Spur- und Strichstärken gemeinsam. Lagen und Längen bleiben gleich.',
   margin: 'Freier Platz rund um die Uhr samt allem, was über das Zifferblatt hinausragt. Negativ vergrößert die Uhr in den Rand hinein.',
   faceRound: '100 ist rund, 0 quadratisch.',
@@ -541,7 +547,8 @@ class CrazyClockDesigner extends HTMLElement {
 
   syncControls() {
     // Die Felder zeigen die Eingabe (etwa „red“), nicht die daraus berechnete Farbe.
-    const v = resolveValues(this._state);
+    // „Nur aktive Zahlen“ ist kein Wert des Themes, steuert aber, welche Felder passen.
+    const v = { ...resolveValues(this._state), onlyActive: this._state.onlyActive };
     const focused = this.shadowRoot.activeElement;
     for (const { field, label, input, number, swatch } of this.controls.values()) {
       const value = v[field.key];

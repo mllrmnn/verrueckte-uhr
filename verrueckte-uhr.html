@@ -83,7 +83,8 @@ function handGroup(name, title) {
     range(k('dotShift'), 'Punkt verschieben', -100, 100, { show: customDots }),
     colorField(k('glowColor'), 'Farbe Leuchten', { inherit: k('color'), show: v => v[k('glow')] > 0 }),
     check(k('smooth'), 'Gleiten'),
-    ...(name === 'second' ? [check(k('free'), 'Wie bei normaler Uhr')] : []),
+    check(k('free'), 'Wie bei normaler Uhr'),
+    check(k('numbers'), 'Zahlen: ' + title, { show: v => v.onlyActive }),
     select(k('shape'), 'Zeigerform', [['line', 'Strich'], ['dot', 'Punkt'], ['none', 'keiner']]),
     range(k('length'), 'Zeigerlänge', 20, 170, { show: hasHand }),
     range(k('width'), 'Zeigerbreite', 0.5, 30, { step: 0.5, show: hasHand }),
@@ -200,7 +201,9 @@ const BASE = {
   doneOpacity: 100, aheadOpacity: 22, numberRadius: 160, font: 'system-ui, sans-serif', fontSize: 24,
   fontWeight: '700', markStyle: 'disc', markSize: 21, markWidth: 4, dotRow: 'bogen', dotGap: 15, dotSize: 4,
   rimWidth: 0, ticks: '0', tickStyle: 'line', tickWidth: 4, tickLength: 10, hubSize: 6,
-  'hour.smooth': true, 'minute.smooth': true, 'second.smooth': false, 'second.free': false,
+  'hour.smooth': true, 'minute.smooth': true, 'second.smooth': false,
+  'hour.free': false, 'minute.free': false, 'second.free': false,
+  'hour.numbers': true, 'minute.numbers': true, 'second.numbers': true,
   dotCustom: false, margin: 0, size: 100, autoSize: true, clockPx: 300,
   'hour.dotStyle': '', 'minute.dotStyle': '', 'second.dotStyle': '',
   'hour.dotShift': 0, 'minute.dotShift': 0, 'second.dotShift': 0,
@@ -529,8 +532,8 @@ function createClock(container) {
     const minute = v['minute.smooth'] ? m + s / 60 : m;
     const hour = v['hour.smooth'] ? h + (m + s / 60) / 60 : h;
     return {
-      hour:   segment(Math.floor(hour), hour % 1),
-      minute: segment(Math.floor(minute / 5), (minute / 5) % 1),
+      hour:   v['hour.free'] ? around(hour) : segment(Math.floor(hour), hour % 1),
+      minute: v['minute.free'] ? around(minute / 5) : segment(Math.floor(minute / 5), (minute / 5) % 1),
       second: v['second.free'] ? around(second / 5) : segment(Math.floor(second / 5), (second / 5) % 1),
     };
   }
@@ -841,6 +844,7 @@ function createClock(container) {
   function paintMark(node, names, n) {
     const colors = names.map(name => v[name + '.markColor']);
     node.marks.replaceChildren();
+    node.names = names;
     const active = colors.length > 0;
     node.text.setAttribute('fill', !active ? v.num : behindNumber(v) ? v.onDisc : v.active);
     (MARKS[v.markStyle] || MARKS.dots)(node, colors, n, names);
@@ -890,8 +894,11 @@ function createClock(container) {
   function updateVisibility() {
     const all = api.editing || !state.onlyActive;
     numberNodes.forEach((node, n) => {
-      const visible = all || node.marks.childElementCount > 0 || (n === 0 && state.fixTwelve);
-      node.group.setAttribute('visibility', visible ? 'visible' : 'hidden');
+      // Die Ziffer lässt sich je Zeiger ausblenden; seine Markierung bleibt stehen.
+      const digit = all || (node.names || []).some(name => v[name + '.numbers']) || (n === 0 && state.fixTwelve);
+      node.group.setAttribute('visibility', digit || node.marks.childElementCount > 0 ? 'visible' : 'hidden');
+      if (digit) node.text.removeAttribute('visibility');
+      else node.text.setAttribute('visibility', 'hidden');
     });
   }
 
@@ -970,7 +977,7 @@ const ICONS = {
 // Aufbau der Einstellungen: Karten → Reiter → Abschnitte. Ein Abschnitt enthält
 // Schlüssel von Einstellungen oder mit '#' beginnende feste Bausteine.
 const handTab = (name, title) => ({ title, sections: [
-  ['Zeiger', ['shape', 'smooth', ...(name === 'second' ? ['free'] : []), 'length', 'width', 'tail', 'round', 'color']],
+  ['Zeiger', ['shape', 'smooth', 'free', 'length', 'width', 'tail', 'round', 'color']],
   ['Scheibe', ['tip', 'tipOffset', 'tipRound', 'tipRing', 'tipColor']],
   ['Spur', ['trail', 'dotSteps', 'radiusOnDot', 'radius', 'trailWidth', 'spacing', 'trailRound', 'trimStart', 'trimEnd', 'trailColor', 'aheadColor']],
   ['Markierung und Leuchten', ['markColor', 'dotStyle', 'dotSize', 'dotShift', 'glow', 'glowColor']],
@@ -984,7 +991,8 @@ const LAYOUT = [
     { title: 'Export und Import', sections: [['Übertragen', ['#transfer']]] },
   ] },
   { id: 'numbers', title: 'Zahlen', sub: 'Anordnung, Schrift und Markierung', tabs: [
-    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive', '#shuffleOnLoad']]] },
+    { title: 'Anordnung', sections: [['Plätze', ['#arrange']], ['Anzeige', ['#fixTwelve', '#onlyActive', '#shuffleOnLoad']],
+      ['Sichtbare Zahlen je Zeiger', ['hour.numbers', 'minute.numbers', 'second.numbers']]] },
     { title: 'Schrift', sections: [['Schrift', ['numberRadius', 'font', 'fontSize', 'fontWeight', 'num', 'active', 'onDisc']]] },
     { title: 'Markierung', sections: [
       ['Punktlage', ['markStyle', 'dotRow', 'dotCustom']],
@@ -1040,7 +1048,12 @@ const HINTS = {
   aheadOpacity: 'Deckkraft des noch kommenden Teils der Spur.',
   ink: 'Farbe für Legende und Digitalzeit.',
   autoSize: 'Ausgeschaltet gilt die feste Uhrgröße, unabhängig von der Größe der Karte.',
-  'second.free': 'Der Sekundenzeiger läuft in 60 Sekunden gleichmäßig im Kreis, statt von Zahl zu Zahl zu wandern.',
+  'hour.free': 'Der Stundenzeiger läuft wie gewohnt im Kreis, statt von Zahl zu Zahl zu wandern.',
+  'minute.free': 'Der Minutenzeiger läuft wie gewohnt im Kreis, statt von Zahl zu Zahl zu wandern.',
+  'second.free': 'Der Sekundenzeiger läuft wie gewohnt im Kreis, statt von Zahl zu Zahl zu wandern.',
+  'hour.numbers': 'Aus: Die Zahlen, die nur der Stundenzeiger braucht, bleiben unsichtbar. Seine Punkte bleiben.',
+  'minute.numbers': 'Aus: Die Zahlen, die nur der Minutenzeiger braucht, bleiben unsichtbar. Seine Punkte bleiben.',
+  'second.numbers': 'Aus: Die Zahlen, die nur der Sekundenzeiger braucht, bleiben unsichtbar. Seine Punkte bleiben.',
   size: 'Ändert Schrift, Punkte, Markierungen, Zeiger-, Spur- und Strichstärken gemeinsam. Lagen und Längen bleiben gleich.',
   margin: 'Freier Platz rund um die Uhr samt allem, was über das Zifferblatt hinausragt. Negativ vergrößert die Uhr in den Rand hinein.',
   faceRound: '100 ist rund, 0 quadratisch.',
@@ -1496,7 +1509,8 @@ class CrazyClockDesigner extends HTMLElement {
 
   syncControls() {
     // Die Felder zeigen die Eingabe (etwa „red“), nicht die daraus berechnete Farbe.
-    const v = resolveValues(this._state);
+    // „Nur aktive Zahlen“ ist kein Wert des Themes, steuert aber, welche Felder passen.
+    const v = { ...resolveValues(this._state), onlyActive: this._state.onlyActive };
     const focused = this.shadowRoot.activeElement;
     for (const { field, label, input, number, swatch } of this.controls.values()) {
       const value = v[field.key];
